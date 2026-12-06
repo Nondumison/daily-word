@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.3.0";
+window.APP_VERSION = "1.4.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -212,7 +212,7 @@ window.APP_VERSION = "1.3.0";
 
       ${testimonyHighlight()}
 
-      ${v ? `<section class="block">
+      ${v ? `<section class="block hero">
         <div class="block-head"><h2>Verse for today</h2>${wordingBtn(v)}${shareBtn(v.id)}${heart(v.id)}</div>
         <p class="verse">${esc(vText(v))}</p>
         <p class="ref">${esc(v.ref)}${vLabel(v)}</p>
@@ -227,7 +227,7 @@ window.APP_VERSION = "1.3.0";
       ${p ? `<section class="block">
         <div class="block-head"><h2>Prayer</h2>${shareBtn(p.id)}${heart(p.id)}</div>
         <h3>${esc(p.title)}</h3>
-        <div class="prayer clamp" id="prayerText">${esc(p.text)}</div>
+        <div class="prayer dropcap clamp" id="prayerText">${esc(p.text)}</div>
         <button class="more-link" data-expand="prayerText">Read the full prayer</button>
         ${p.src ? `<p class="src">${esc(p.src)}</p>` : ""}
       </section>` : ""}
@@ -287,12 +287,12 @@ window.APP_VERSION = "1.3.0";
 
   function testimonyHighlight() {
     const ts = testimonies();
-    if (!ts.length) return `<a class="nudge" href="#testimonies"><span>What has God done for you lately?</span><b>Write a testimony</b>${icon("chev")}</a>`;
+    if (!ts.length) return `<a class="band nudge" href="#testimonies"><span>What has God done for you lately?</span><b>Write a testimony ${icon("chev")}</b></a>`;
     const today = todayKey(), md = today.slice(5), yr = today.slice(0, 4);
     let t = ts.find(x => x.date && x.date.slice(5) === md && x.date.slice(0, 4) !== yr);
     let label = t ? "On this day in " + t.date.slice(0, 4) : "Remember what God did";
     if (!t) { const r = rng(today + "|testimony"); t = ts[Math.floor(r() * ts.length)]; }
-    return `<section class="block remember">
+    return `<section class="band remember">
       <div class="block-head"><h2>${esc(label)}</h2><a class="text-btn quiet" href="#testimonies">All</a></div>
       <h3>${esc(t.title || TTYPES[t.type] || "Testimony")}</h3>
       <p class="excerpt">${esc(t.text)}</p>
@@ -306,7 +306,7 @@ window.APP_VERSION = "1.3.0";
     view.innerHTML = `<header class="page-head"><h1>Testimonies</h1><p class="lead">Write down what God has done, and thank Him for it.</p></header>
       <button class="btn block" data-new-t>Write a testimony</button>
       ${ts.length ? `<p class="hint center" style="margin-top:14px">${ts.length === 1 ? "1 testimony" : ts.length + " testimonies"}${thanks ? " · thanked God " + plural(thanks, "time") : ""}</p>` : ""}
-      ${ts.length ? ts.map(t => `<section class="block">
+      ${ts.length ? ts.map(t => `<section class="block entry">
           <div class="block-head"><h2>${esc(TTYPES[t.type] || TTYPES.testimony)}</h2><button class="icon-btn" data-edit-t="${esc(t.id)}" aria-label="Edit">${icon("edit")}</button></div>
           ${t.title ? `<h3>${esc(t.title)}</h3>` : ""}
           <div class="prayer clamp" id="t_${esc(t.id)}">${esc(t.text)}</div>
@@ -411,7 +411,7 @@ window.APP_VERSION = "1.3.0";
       <div class="seg">${tabs.map(([k, l]) => `<button class="${k === topicTab ? "on" : ""}" data-ttab="${k}">${l}</button>`).join("")}</div>
       ${topicTab === "word"
         ? (list.length ? list.map(w => wordCard(w, false)).join("") : `<div class="empty"><p>No devotionals for this topic yet.</p></div>`)
-        : (list.length ? `<section class="block flush">${list.map(itemRow).join("")}</section>` : `<div class="empty"><p>Nothing here yet.</p><p class="hint">Add a document from More to fill this topic.</p></div>`)}`;
+        : (list.length ? `<section class="plain-list">${list.map(itemRow).join("")}</section>` : `<div class="empty"><p>Nothing here yet.</p><p class="hint">Add a document from More to fill this topic.</p></div>`)}`;
     view.querySelectorAll("[data-ttab]").forEach(b => b.onclick = () => { topicTab = b.dataset.ttab; renderTopic(id); });
     fixClamps();
   }
@@ -428,7 +428,7 @@ window.APP_VERSION = "1.3.0";
   function renderSaved() {
     const items = saved().map(byId).filter(Boolean);
     view.innerHTML = `<header class="page-head"><h1>Saved</h1><p class="lead">Verses, declarations and prayers you want to keep close.</p></header>
-      ${items.length ? `<section class="block flush">${items.map(itemRow).join("")}</section>`
+      ${items.length ? `<section class="plain-list">${items.map(itemRow).join("")}</section>`
         : `<div class="empty"><p>Nothing saved yet.</p><p class="hint">Tap the heart on anything to keep it here.</p></div>`}`;
     fixClamps();
   }
