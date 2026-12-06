@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.0.0";
+window.APP_VERSION = "1.1.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -13,8 +13,11 @@ window.APP_VERSION = "1.0.0";
     get(k, d) { try { const v = localStorage.getItem("dw." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem("dw." + k, JSON.stringify(v)); return true; } catch (e) { toast("Your phone's storage is full — couldn't save."); return false; } }
   };
-  const settings = Object.assign({ fs: 1, time: "06:00" }, store.get("settings", {}));
+  const settings = Object.assign({ fs: 1, time: "06:00", name: "Nondu", bible: "nkjv", theme: "plum", mode: "auto" }, store.get("settings", {}));
   const saveSettings = () => store.set("settings", settings);
+  // Bible version: built-in verses can show NKJV or KJV; imported verses keep their own wording.
+  const vText = v => (!v.src && settings.bible === "nkjv" && window.NKJV && window.NKJV[v.ref]) ? window.NKJV[v.ref] : v.text;
+  const vLabel = v => v.src ? "" : (settings.bible === "nkjv" ? " · NKJV" : " · KJV");
   document.documentElement.style.setProperty("--fs", settings.fs);
 
   // ---------- dates ----------
@@ -110,7 +113,7 @@ window.APP_VERSION = "1.0.0";
   const shareBtn = id => `<button class="icon-btn" data-share="${esc(id)}" aria-label="Share">⤴</button>`;
 
   function plainText(it) {
-    if (it.kind === "verse") return `"${it.text}" — ${it.ref}`;
+    if (it.kind === "verse") return `"${vText(it)}" — ${it.ref}${vLabel(it).replace(" · ", " ")}`;
     if (it.kind === "decl") return it.text + (it.ref ? ` (${it.ref})` : "");
     if (it.kind === "prayer") return it.title + "\n\n" + it.text;
     if (it.kind === "word") return `${it.title}\n\n"${it.verse}" — ${it.ref}\n\n${(it.body || []).join("\n\n")}`;
@@ -160,13 +163,15 @@ window.APP_VERSION = "1.0.0";
     const dateStr = new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" });
     view.innerHTML = `
       <p class="sub" style="margin:0">${esc(dateStr)}</p>
-      <h1>${greeting()}</h1>
+      <h1>${greeting()}${settings.name ? ", " + esc(settings.name) : ""}</h1>
       <p class="sub">Take a moment with your Father today.</p>
 
       <div class="hero">
         <button class="pray-btn ${done ? "done" : ""}" id="prayBtn">${done ? "✓ I prayed today" : "🙏🏾 Mark today as prayed"}</button>
         <div class="streak"><b>${streak()}</b><span>day streak</span></div>
       </div>
+
+      ${testimonyHighlight()}
 
       <div class="focus row">
         <span class="note">Today's focus</span>
@@ -175,8 +180,8 @@ window.APP_VERSION = "1.0.0";
 
       ${v ? `<section class="card verse-card">
         <div class="card-head"><h2>Verse for today</h2>${shareBtn(v.id)}${heart(v.id)}</div>
-        <p class="verse">“${esc(v.text)}”</p>
-        <div class="ref">${esc(v.ref)}${v.ref && !v.src ? " · KJV" : ""}</div>
+        <p class="verse">“${esc(vText(v))}”</p>
+        <div class="ref">${esc(v.ref)}${vLabel(v)}</div>
       </section>` : ""}
 
       <section class="card">
@@ -238,6 +243,85 @@ window.APP_VERSION = "1.0.0";
     });
   }
 
+  // ---------- testimonies ----------
+  const TTYPES = { testimony: "✨ Testimony", miracle: "🌟 Miracle", answered: "🙏🏾 Answered prayer", thanks: "💛 Thanksgiving" };
+  const testimonies = () => store.get("testimonies", []).sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.created - a.created);
+  const fmtDate = k => { if (!k) return ""; const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }); };
+  const thankBtn = t => `<button class="btn ghost small" data-thank="${esc(t.id)}">🙌🏾 Thank You, Lord${t.thanks ? " · " + t.thanks : ""}</button>`;
+
+  function testimonyHighlight() {
+    const ts = testimonies();
+    if (!ts.length) return `<a class="testi-empty" href="#testimonies">✍🏾 What has God done for you? <b>Write a testimony</b></a>`;
+    const today = todayKey(), md = today.slice(5), yr = today.slice(0, 4);
+    let t = ts.find(x => x.date && x.date.slice(5) === md && x.date.slice(0, 4) !== yr);
+    let label = t ? "On this day in " + t.date.slice(0, 4) : "Remember what God did";
+    if (!t) { const r = rng(today + "|testimony"); t = ts[Math.floor(r() * ts.length)]; }
+    return `<section class="card testi-card">
+      <div class="card-head"><h2>${esc(label)}</h2><a class="note" href="#testimonies" style="text-decoration:none">All ›</a></div>
+      <h3>${esc(t.title || TTYPES[t.type] || "Testimony")}</h3>
+      <div class="prayer clamp" id="tod_t">${esc(t.text)}</div>
+      <button class="more-link" data-expand="tod_t">Read more</button>
+      <div class="row" style="margin-top:10px"><span class="src" style="margin:0">${esc(fmtDate(t.date))}</span><span class="spacer"></span>${thankBtn(t)}</div>
+    </section>`;
+  }
+
+  function renderTestimonies() {
+    const ts = testimonies();
+    const thanks = ts.reduce((a, t) => a + (t.thanks || 0), 0);
+    view.innerHTML = `<h1>Testimonies</h1><p class="sub">Write down what God has done, and thank Him for it.</p>
+      <button class="btn block" data-new-t style="margin-bottom:14px">＋ Write a testimony</button>
+      ${ts.length ? `<p class="note" style="margin:0 0 10px">${plural(ts.length, "testimony").replace("testimonys", "testimonies")}${thanks ? " · thanked God " + plural(thanks, "time") : ""}</p>` : ""}
+      ${ts.length ? ts.map(t => `<section class="card testi-card">
+          <div class="card-head"><h2>${esc(TTYPES[t.type] || TTYPES.testimony)}</h2><button class="icon-btn" data-edit-t="${esc(t.id)}" aria-label="Edit">✎</button></div>
+          ${t.title ? `<h3>${esc(t.title)}</h3>` : ""}
+          <div class="prayer clamp" id="t_${esc(t.id)}">${esc(t.text)}</div>
+          <button class="more-link" data-expand="t_${esc(t.id)}">Read more</button>
+          <div class="row" style="margin-top:10px"><span class="src" style="margin:0">${esc(fmtDate(t.date))}</span><span class="spacer"></span>${thankBtn(t)}</div>
+        </section>`).join("")
+        : `<div class="empty">No testimonies yet.<br>Start with something small. Every answered prayer counts.</div>`}`;
+    fixClamps();
+  }
+
+  function editTestimony(id) {
+    const t = id ? store.get("testimonies", []).find(x => x.id === id) : null;
+    const cur = t || { type: "testimony", date: todayKey(), title: "", text: "" };
+    openSheet(`<h3>${t ? "Edit testimony" : "New testimony"}</h3>
+      <div class="form">
+        <label>Type<select id="tType">${Object.entries(TTYPES).map(([k, l]) => `<option value="${k}" ${k === cur.type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label>Date<input type="date" id="tDate" value="${esc(cur.date)}"></label>
+        <label>Title<input type="text" id="tTitle" maxlength="120" placeholder="e.g. Passed my CTFL exam" value="${esc(cur.title)}"></label>
+        <label>What happened?<textarea id="tText" placeholder="Write it down so you never forget what God did…">${esc(cur.text)}</textarea></label>
+      </div>
+      <button class="btn block" id="tSave">Save</button>
+      ${t ? `<button class="btn ghost block" id="tDel" style="margin-top:8px">Delete</button>` : ""}
+      <button class="btn ghost block" data-close style="margin-top:8px">Cancel</button>`);
+    $("#tSave").onclick = () => {
+      const text = $("#tText").value.trim(), title = $("#tTitle").value.trim();
+      if (!text && !title) return toast("Write a few words first.");
+      const all = store.get("testimonies", []);
+      const rec = { id: t ? t.id : "t" + Date.now().toString(36), type: $("#tType").value, date: $("#tDate").value || todayKey(), title, text, thanks: t ? t.thanks || 0 : 0, created: t ? t.created : Date.now() };
+      const i = all.findIndex(x => x.id === rec.id);
+      if (i >= 0) all[i] = rec; else all.push(rec);
+      if (!store.set("testimonies", all)) return;
+      closeSheet(); toast(t ? "Saved" : "Testimony saved. Glory to God! 🙌🏾"); route();
+    };
+    const del = $("#tDel");
+    if (del) del.onclick = () => {
+      if (!confirm("Delete this testimony?")) return;
+      store.set("testimonies", store.get("testimonies", []).filter(x => x.id !== t.id));
+      closeSheet(); route();
+    };
+  }
+
+  function thank(id) {
+    const all = store.get("testimonies", []);
+    const t = all.find(x => x.id === id); if (!t) return;
+    t.thanks = (t.thanks || 0) + 1;
+    store.set("testimonies", all);
+    toast("Thank You, Lord! 🙌🏾");
+    const y = window.scrollY; route(); window.scrollTo(0, y);
+  }
+
   function renderTopics() {
     view.innerHTML = `<h1>Topics</h1><p class="sub">Choose what you're believing God for.</p>
       <div class="grid">${TOPICS.map(t => {
@@ -263,7 +347,7 @@ window.APP_VERSION = "1.0.0";
 
   function itemRow(it) {
     let inner = "";
-    if (it.kind === "verse") inner = `<div class="t">“${esc(it.text)}”</div><div class="ref">${esc(it.ref)}</div>`;
+    if (it.kind === "verse") inner = `<div class="t">“${esc(vText(it))}”</div><div class="ref">${esc(it.ref)}${vLabel(it)}</div>`;
     else if (it.kind === "decl") inner = `<div class="t">${esc(it.text)}</div>${it.ref ? `<div class="ref">${esc(it.ref)}</div>` : ""}`;
     else if (it.kind === "prayer") inner = `<h3 style="font-size:calc(18px * var(--fs))">${esc(it.title)}</h3><div class="prayer clamp" id="pr_${esc(it.id)}">${esc(it.text)}</div><button class="more-link" data-expand="pr_${esc(it.id)}">Read the full prayer</button>`;
     else if (it.kind === "word") inner = `<h3 style="font-size:calc(18px * var(--fs))">${esc(it.title)}</h3><div class="ref">${esc(it.ref)}</div>`;
@@ -287,7 +371,19 @@ window.APP_VERSION = "1.0.0";
 
   function renderMore() {
     const docs = store.get("imports", []);
-    view.innerHTML = `<h1>Add &amp; Remind</h1><p class="sub">Daily reminders, your own documents and settings.</p>
+    view.innerHTML = `<h1>More</h1><p class="sub">Make it yours, set reminders and add documents.</p>
+
+      <section class="card">
+        <h2>🎨 Make it yours</h2>
+        <div class="form">
+          <label>Your name<input type="text" id="nameIn" maxlength="30" value="${esc(settings.name)}" placeholder="Your name"></label>
+          <label>Bible version<select id="bibleIn"><option value="nkjv" ${settings.bible === "nkjv" ? "selected" : ""}>New King James (NKJV)</option><option value="kjv" ${settings.bible === "kjv" ? "selected" : ""}>King James (KJV)</option></select></label>
+        </div>
+        <div class="lbl">Appearance</div>
+        <div class="seg">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${settings.mode === k ? "on" : ""}" data-mode="${k}">${l}</button>`).join("")}</div>
+        <div class="lbl">Theme</div>
+        <div class="swatches">${Object.entries(window.THEMES).map(([k, t]) => `<button class="swatch ${settings.theme === k ? "on" : ""}" data-theme="${k}" style="--sw:${t.light.accent};--sw2:${t.dark.accent}"><span></span>${t.name}</button>`).join("")}</div>
+      </section>
 
       <section class="card">
         <h2>⏰ Daily prayer reminder</h2>
@@ -338,9 +434,13 @@ window.APP_VERSION = "1.0.0";
         <div class="row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
       </section>
 
-      <p class="note" style="text-align:center">Scripture quotations are KJV unless noted. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
+      <p class="note" style="text-align:center">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV text is public domain. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
     `;
     $("#ver").textContent = window.APP_VERSION || "1";
+    $("#nameIn").onchange = e => { settings.name = e.target.value.trim(); saveSettings(); toast(settings.name ? "Hello, " + settings.name + " 💛" : "Saved"); };
+    $("#bibleIn").onchange = e => { settings.bible = e.target.value; saveSettings(); toast("Verses now in " + e.target.value.toUpperCase()); };
+    view.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); window.applyTheme(); renderMore(); });
+    view.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); window.applyTheme(); renderMore(); });
     $("#rtime").onchange = e => { settings.time = e.target.value || "06:00"; saveSettings(); };
     $("#icsBtn").onclick = downloadIcs;
     $("#fileIn").onchange = e => handleFiles([...e.target.files]);
@@ -452,6 +552,7 @@ window.APP_VERSION = "1.0.0";
     if (page === "topics") renderTopics();
     else if (page === "topic") renderTopic(arg);
     else if (page === "saved") renderSaved();
+    else if (page === "testimonies") renderTestimonies();
     else if (page === "word") renderWord(arg);
     else if (page === "more") renderMore();
     else renderToday();
@@ -459,6 +560,9 @@ window.APP_VERSION = "1.0.0";
   }
 
   document.addEventListener("click", e => {
+    const th = e.target.closest("[data-thank]"); if (th) { thank(th.dataset.thank); return; }
+    if (e.target.closest("[data-new-t]")) { editTestimony(null); return; }
+    const et = e.target.closest("[data-edit-t]"); if (et) { editTestimony(et.dataset.editT); return; }
     const s = e.target.closest("[data-save]"); if (s) { toggleSave(s.dataset.save, s); return; }
     const sh = e.target.closest("[data-share]"); if (sh) { share(sh.dataset.share); return; }
     const ex = e.target.closest("[data-expand]");
