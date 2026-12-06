@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.1.0";
+window.APP_VERSION = "1.2.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -100,17 +100,30 @@ window.APP_VERSION = "1.1.0";
   function closeSheet() { $("#sheet").hidden = true; $("#sheet-body").innerHTML = ""; }
   $("#sheet").addEventListener("click", e => { if (e.target.hasAttribute("data-close")) closeSheet(); });
 
+  // ---------- icons (inline SVG, 1.75 stroke) ----------
+  const svg = (d, fill) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="${fill ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const IC = {
+    heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    share: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+    speaker: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+    stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+  };
+  const icon = (n, fill) => svg(IC[n], fill);
+
   const saved = () => store.get("saved", []);
   const isSaved = id => saved().includes(id);
   function toggleSave(id, btn) {
     let s = saved();
     if (s.includes(id)) s = s.filter(x => x !== id); else s.unshift(id);
     store.set("saved", s);
-    if (btn) { btn.classList.toggle("on", s.includes(id)); btn.textContent = s.includes(id) ? "♥" : "♡"; }
+    if (btn) { btn.classList.toggle("on", s.includes(id)); btn.innerHTML = icon("heart", s.includes(id)); }
     toast(s.includes(id) ? "Saved" : "Removed from saved");
   }
-  const heart = id => `<button class="icon-btn ${isSaved(id) ? "on" : ""}" data-save="${esc(id)}" aria-label="Save">${isSaved(id) ? "♥" : "♡"}</button>`;
-  const shareBtn = id => `<button class="icon-btn" data-share="${esc(id)}" aria-label="Share">⤴</button>`;
+  const heart = id => `<button class="icon-btn ${isSaved(id) ? "on" : ""}" data-save="${esc(id)}" aria-label="Save">${icon("heart", isSaved(id))}</button>`;
+  const shareBtn = id => `<button class="icon-btn" data-share="${esc(id)}" aria-label="Share">${icon("share")}</button>`;
 
   function plainText(it) {
     if (it.kind === "verse") return `"${vText(it)}" — ${it.ref}${vLabel(it).replace(" · ", " ")}`;
@@ -132,13 +145,13 @@ window.APP_VERSION = "1.1.0";
   function speak(text, btn) {
     const ss = window.speechSynthesis;
     if (!ss) { toast("Read-aloud isn't available on this device."); return; }
-    if (speaking) { ss.cancel(); speaking.textContent = "🔊"; const same = speaking === btn; speaking = null; if (same) return; }
+    if (speaking) { ss.cancel(); speaking.innerHTML = icon("speaker") + "<span>Listen</span>"; const same = speaking === btn; speaking = null; if (same) return; }
     const u = new SpeechSynthesisUtterance(text);
     const voices = ss.getVoices();
     u.voice = voices.find(v => /en-ZA/i.test(v.lang)) || voices.find(v => /en-GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
     u.rate = 0.92;
-    u.onend = () => { if (speaking) speaking.textContent = "🔊"; speaking = null; };
-    speaking = btn; btn.textContent = "■";
+    u.onend = () => { if (speaking) speaking.innerHTML = icon("speaker") + "<span>Listen</span>"; speaking = null; };
+    speaking = btn; btn.innerHTML = icon("stop") + "<span>Stop</span>";
     ss.speak(u);
   }
 
@@ -154,64 +167,78 @@ window.APP_VERSION = "1.1.0";
   // ---------- views ----------
   function greeting() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
 
+  function setPrayed(on) {
+    const pr = prayed(), k = todayKey();
+    if (on) pr[k] = true; else delete pr[k];
+    store.set("prayed", pr);
+  }
+
+  function streakInfo() {
+    const n = streak(), done = !!prayed()[todayKey()];
+    openSheet(`<h3>Your prayer streak</h3>
+      <p>Each day you finish your time with God, tap <b>Amen</b> at the bottom of the Today page. That marks the day as prayed.</p>
+      <p>Every day in a row adds one to your streak. If a day is missed, the streak starts again from the next Amen.</p>
+      <p class="note">${done ? "Today is marked as prayed." : "Today isn't marked yet."} Current streak: ${plural(n, "day")}.</p>
+      <button class="btn ghost block" data-close>Close</button>`);
+  }
+
   function renderToday() {
     const t = todaysPicks();
     const focus = t.focus;
     const v = byId(t.v), p = byId(t.p), w = byId(t.w);
     const decls = t.d.map(byId).filter(Boolean);
     const done = !!prayed()[todayKey()];
-    const dateStr = new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" });
+    const n = streak();
+    const dateStr = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
     view.innerHTML = `
-      <p class="sub" style="margin:0">${esc(dateStr)}</p>
-      <h1>${greeting()}${settings.name ? ", " + esc(settings.name) : ""}</h1>
-      <p class="sub">Take a moment with your Father today.</p>
-
-      <div class="hero">
-        <button class="pray-btn ${done ? "done" : ""}" id="prayBtn">${done ? "✓ I prayed today" : "🙏🏾 Mark today as prayed"}</button>
-        <div class="streak"><b>${streak()}</b><span>day streak</span></div>
-      </div>
+      <header class="page-head">
+        <p class="eyebrow">${esc(dateStr)}</p>
+        <h1>${greeting()}${settings.name ? ", " + esc(settings.name) : ""}</h1>
+        <div class="head-meta">
+          <button class="pill ${done ? "done" : ""}" id="streakBtn">${done ? icon("check") : ""}${n ? plural(n, "day") + " streak" : "Start your streak"}</button>
+          <span class="dot">·</span>
+          <span>Focus: <button class="link" id="focusBtn">${esc(topicName(focus))}</button></span>
+        </div>
+      </header>
 
       ${testimonyHighlight()}
 
-      <div class="focus row">
-        <span class="note">Today's focus</span>
-        <button class="chip on" id="focusBtn">${topicIcon(focus)} ${esc(topicName(focus))} ▾</button>
-      </div>
-
-      ${v ? `<section class="card verse-card">
-        <div class="card-head"><h2>Verse for today</h2>${shareBtn(v.id)}${heart(v.id)}</div>
-        <p class="verse">“${esc(vText(v))}”</p>
-        <div class="ref">${esc(v.ref)}${vLabel(v)}</div>
+      ${v ? `<section class="block">
+        <div class="block-head"><h2>Verse for today</h2>${shareBtn(v.id)}${heart(v.id)}</div>
+        <p class="verse">${esc(vText(v))}</p>
+        <p class="ref">${esc(v.ref)}${vLabel(v)}</p>
       </section>` : ""}
 
-      <section class="card">
-        <div class="card-head"><h2>Declare it today</h2><button class="icon-btn" id="speakDecl" aria-label="Read aloud">🔊</button></div>
-        <p class="note" style="margin:-4px 0 6px">Say these out loud.</p>
-        <ol class="decl">${decls.map(d => `<li>${esc(d.text)}${d.ref ? `<span class="ref">${esc(d.ref)}</span>` : ""}</li>`).join("")}</ol>
+      <section class="block">
+        <div class="block-head"><h2>Declarations</h2><button class="text-btn" id="speakDecl">${icon("speaker")}<span>Listen</span></button></div>
+        <p class="hint">Speak these out loud over your day.</p>
+        <ul class="decl">${decls.map(d => `<li><p>${esc(d.text)}</p>${d.ref ? `<span class="ref-sm">${esc(d.ref)}</span>` : ""}</li>`).join("")}</ul>
       </section>
 
-      ${p ? `<section class="card">
-        <div class="card-head"><h2>Prayer for today</h2>${shareBtn(p.id)}${heart(p.id)}</div>
+      ${p ? `<section class="block">
+        <div class="block-head"><h2>Prayer</h2>${shareBtn(p.id)}${heart(p.id)}</div>
         <h3>${esc(p.title)}</h3>
         <div class="prayer clamp" id="prayerText">${esc(p.text)}</div>
         <button class="more-link" data-expand="prayerText">Read the full prayer</button>
-        ${p.src ? `<div class="src">${esc(p.src)}</div>` : ""}
+        ${p.src ? `<p class="src">${esc(p.src)}</p>` : ""}
       </section>` : ""}
 
       ${w ? wordCard(w, true) : ""}
 
-      <p class="note" style="text-align:center;margin-top:18px">New verse, declarations and prayer every day · works offline</p>
+      <section class="amen ${done ? "done" : ""}">
+        ${done
+          ? `<p class="amen-title">${icon("check")} You've prayed today</p><p class="hint">${plural(n, "day")} in a row. See you tomorrow.</p><button class="text-btn quiet" id="undoAmen">Undo</button>`
+          : `<p class="hint">Finished your time with God?</p><button class="btn block" id="amenBtn">Amen, I've prayed today</button><p class="hint small">This marks today and grows your streak.</p>`}
+      </section>
     `;
-    $("#prayBtn").onclick = () => {
-      const pr = prayed(); const k = todayKey();
-      if (pr[k]) delete pr[k]; else pr[k] = true;
-      store.set("prayed", pr);
-      if (pr[k]) toast("Amen! See you tomorrow 🙏🏾");
-      renderToday();
-    };
+    $("#streakBtn").onclick = streakInfo;
+    const amen = $("#amenBtn");
+    if (amen) amen.onclick = () => { setPrayed(true); toast(streak() > 1 ? "Amen. " + plural(streak(), "day") + " in a row." : "Amen. Your streak has started."); renderToday(); };
+    const undo = $("#undoAmen");
+    if (undo) undo.onclick = () => { setPrayed(false); renderToday(); };
     $("#focusBtn").onclick = () => {
-      openSheet(`<h3>Choose today's focus</h3><p class="note">Your verse, declarations and prayer will come from this topic.</p>
-        <div class="chips">${TOPICS.map(x => `<button class="chip ${x.id === focus ? "on" : ""}" data-focus="${x.id}">${x.icon} ${esc(x.name)}</button>`).join("")}</div>`);
+      openSheet(`<h3>Today's focus</h3><p class="note">Your verse, declarations and prayer will come from this topic.</p>
+        <div class="choice-list">${TOPICS.map(x => `<button class="${x.id === focus ? "on" : ""}" data-focus="${x.id}"><span>${esc(x.name)}</span>${x.id === focus ? icon("check") : ""}</button>`).join("")}</div>`);
     };
     const sd = $("#speakDecl");
     sd.onclick = () => speak(decls.map(d => d.text).join(". "), sd);
@@ -220,17 +247,17 @@ window.APP_VERSION = "1.1.0";
 
   function wordCard(w, collapsed) {
     const id = "word_" + w.id;
-    return `<section class="card">
-      <div class="card-head"><h2>Word for today</h2>${shareBtn(w.id)}${heart(w.id)}</div>
+    return `<section class="block">
+      <div class="block-head"><h2>${collapsed ? "Word for today" : "Devotional"}</h2>${shareBtn(w.id)}${heart(w.id)}</div>
       <h3>${esc(w.title)}</h3>
-      ${w.verse ? `<div class="quote">“${esc(w.verse)}”<div class="ref" style="font-style:normal;margin-top:4px">${esc(w.ref)}</div></div>` : ""}
+      ${w.verse ? `<blockquote class="quote"><p>${esc(w.verse)}</p><cite>${esc(w.ref)}</cite></blockquote>` : ""}
       <div class="${collapsed ? "clamp" : ""}" id="${id}">
         ${(w.body || []).map(b => `<p>${esc(b)}</p>`).join("")}
-        ${w.steps && w.steps.length ? `<h2 style="margin-top:12px">Live it out</h2><ul class="steps">${w.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
-        ${w.prayer && !collapsed ? `<h2 style="margin-top:12px">Prayer</h2><p class="prayer">${esc(w.prayer)}</p>` : ""}
+        ${w.steps && w.steps.length ? `<h4>Live it out</h4><ul class="steps">${w.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
+        ${w.prayer && !collapsed ? `<h4>Prayer</h4><p class="prayer">${esc(w.prayer)}</p>` : ""}
       </div>
       ${collapsed ? `<button class="more-link" data-expand="${id}">Read more</button>` : ""}
-      ${w.src ? `<div class="src">${esc(w.src)}</div>` : ""}
+      ${w.src ? `<p class="src">${esc(w.src)}</p>` : ""}
     </section>`;
   }
 
@@ -244,41 +271,40 @@ window.APP_VERSION = "1.1.0";
   }
 
   // ---------- testimonies ----------
-  const TTYPES = { testimony: "✨ Testimony", miracle: "🌟 Miracle", answered: "🙏🏾 Answered prayer", thanks: "💛 Thanksgiving" };
+  const TTYPES = { testimony: "Testimony", miracle: "Miracle", answered: "Answered prayer", thanks: "Thanksgiving" };
   const testimonies = () => store.get("testimonies", []).sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.created - a.created);
   const fmtDate = k => { if (!k) return ""; const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }); };
-  const thankBtn = t => `<button class="btn ghost small" data-thank="${esc(t.id)}">🙌🏾 Thank You, Lord${t.thanks ? " · " + t.thanks : ""}</button>`;
+  const thankBtn = t => `<button class="text-btn" data-thank="${esc(t.id)}">Thank You, Lord${t.thanks ? `<span class="count">${t.thanks}</span>` : ""}</button>`;
 
   function testimonyHighlight() {
     const ts = testimonies();
-    if (!ts.length) return `<a class="testi-empty" href="#testimonies">✍🏾 What has God done for you? <b>Write a testimony</b></a>`;
+    if (!ts.length) return `<a class="nudge" href="#testimonies"><span>What has God done for you lately?</span><b>Write a testimony</b>${icon("chev")}</a>`;
     const today = todayKey(), md = today.slice(5), yr = today.slice(0, 4);
     let t = ts.find(x => x.date && x.date.slice(5) === md && x.date.slice(0, 4) !== yr);
     let label = t ? "On this day in " + t.date.slice(0, 4) : "Remember what God did";
     if (!t) { const r = rng(today + "|testimony"); t = ts[Math.floor(r() * ts.length)]; }
-    return `<section class="card testi-card">
-      <div class="card-head"><h2>${esc(label)}</h2><a class="note" href="#testimonies" style="text-decoration:none">All ›</a></div>
+    return `<section class="block remember">
+      <div class="block-head"><h2>${esc(label)}</h2><a class="text-btn quiet" href="#testimonies">All</a></div>
       <h3>${esc(t.title || TTYPES[t.type] || "Testimony")}</h3>
-      <div class="prayer clamp" id="tod_t">${esc(t.text)}</div>
-      <button class="more-link" data-expand="tod_t">Read more</button>
-      <div class="row" style="margin-top:10px"><span class="src" style="margin:0">${esc(fmtDate(t.date))}</span><span class="spacer"></span>${thankBtn(t)}</div>
+      <p class="excerpt">${esc(t.text)}</p>
+      <div class="foot"><span class="src">${esc(fmtDate(t.date))}</span>${thankBtn(t)}</div>
     </section>`;
   }
 
   function renderTestimonies() {
     const ts = testimonies();
     const thanks = ts.reduce((a, t) => a + (t.thanks || 0), 0);
-    view.innerHTML = `<h1>Testimonies</h1><p class="sub">Write down what God has done, and thank Him for it.</p>
-      <button class="btn block" data-new-t style="margin-bottom:14px">＋ Write a testimony</button>
-      ${ts.length ? `<p class="note" style="margin:0 0 10px">${plural(ts.length, "testimony").replace("testimonys", "testimonies")}${thanks ? " · thanked God " + plural(thanks, "time") : ""}</p>` : ""}
-      ${ts.length ? ts.map(t => `<section class="card testi-card">
-          <div class="card-head"><h2>${esc(TTYPES[t.type] || TTYPES.testimony)}</h2><button class="icon-btn" data-edit-t="${esc(t.id)}" aria-label="Edit">✎</button></div>
+    view.innerHTML = `<header class="page-head"><h1>Testimonies</h1><p class="lead">Write down what God has done, and thank Him for it.</p></header>
+      <button class="btn block" data-new-t>Write a testimony</button>
+      ${ts.length ? `<p class="hint center" style="margin-top:14px">${ts.length === 1 ? "1 testimony" : ts.length + " testimonies"}${thanks ? " · thanked God " + plural(thanks, "time") : ""}</p>` : ""}
+      ${ts.length ? ts.map(t => `<section class="block">
+          <div class="block-head"><h2>${esc(TTYPES[t.type] || TTYPES.testimony)}</h2><button class="icon-btn" data-edit-t="${esc(t.id)}" aria-label="Edit">${icon("edit")}</button></div>
           ${t.title ? `<h3>${esc(t.title)}</h3>` : ""}
           <div class="prayer clamp" id="t_${esc(t.id)}">${esc(t.text)}</div>
           <button class="more-link" data-expand="t_${esc(t.id)}">Read more</button>
-          <div class="row" style="margin-top:10px"><span class="src" style="margin:0">${esc(fmtDate(t.date))}</span><span class="spacer"></span>${thankBtn(t)}</div>
+          <div class="foot"><span class="src">${esc(fmtDate(t.date))}</span>${thankBtn(t)}</div>
         </section>`).join("")
-        : `<div class="empty">No testimonies yet.<br>Start with something small. Every answered prayer counts.</div>`}`;
+        : `<div class="empty"><p>No testimonies yet.</p><p class="hint">Start with something small. Every answered prayer counts.</p></div>`}`;
     fixClamps();
   }
 
@@ -303,7 +329,7 @@ window.APP_VERSION = "1.1.0";
       const i = all.findIndex(x => x.id === rec.id);
       if (i >= 0) all[i] = rec; else all.push(rec);
       if (!store.set("testimonies", all)) return;
-      closeSheet(); toast(t ? "Saved" : "Testimony saved. Glory to God! 🙌🏾"); route();
+      closeSheet(); toast(t ? "Saved" : "Testimony saved. Glory to God."); route();
     };
     const del = $("#tDel");
     if (del) del.onclick = () => {
@@ -318,63 +344,64 @@ window.APP_VERSION = "1.1.0";
     const t = all.find(x => x.id === id); if (!t) return;
     t.thanks = (t.thanks || 0) + 1;
     store.set("testimonies", all);
-    toast("Thank You, Lord! 🙌🏾");
+    toast("Thank You, Lord.");
     const y = window.scrollY; route(); window.scrollTo(0, y);
   }
 
   function renderTopics() {
-    view.innerHTML = `<h1>Topics</h1><p class="sub">Choose what you're believing God for.</p>
-      <div class="grid">${TOPICS.map(t => {
+    view.innerHTML = `<header class="page-head"><h1>Topics</h1><p class="lead">Choose what you're believing God for.</p></header>
+      <nav class="list">${TOPICS.map(t => {
         const n = ALL.filter(x => (x.topics || []).includes(t.id) && x.kind !== "word").length;
-        return `<a class="tile" href="#topic/${t.id}"><span class="em">${t.icon}</span><b>${esc(t.name)}</b><small>${n} items</small></a>`;
-      }).join("")}</div>`;
+        return `<a href="#topic/${t.id}"><span class="name">${esc(t.name)}</span><span class="meta">${n}</span>${icon("chev")}</a>`;
+      }).join("")}</nav>`;
   }
 
   let topicTab = "decl";
   function renderTopic(id) {
     const t = TOPICS.find(x => x.id === id); if (!t) return go("topics");
-    const tabs = [["decl", "Declarations"], ["verse", "Verses"], ["prayer", "Prayers"], ["word", "Word"]];
+    const tabs = [["decl", "Declarations"], ["verse", "Verses"], ["prayer", "Prayers"], ["word", "Devotionals"]];
     const list = ofKind(topicTab, id);
-    view.innerHTML = `<a class="back" href="#topics">‹ Topics</a>
-      <h1>${t.icon} ${esc(t.name)}</h1>
-      <div class="row" style="margin:6px 0 14px"><button class="chip" data-focus="${id}">Make this today's focus</button></div>
+    const isFocus = focusToday() === id;
+    view.innerHTML = `<a class="back" href="#topics">Topics</a>
+      <header class="page-head"><h1>${esc(t.name)}</h1>
+        <div class="head-meta">${isFocus ? `<span>Today's focus</span>` : `<button class="link" data-focus="${id}">Make this today's focus</button>`}</div>
+      </header>
       <div class="seg">${tabs.map(([k, l]) => `<button class="${k === topicTab ? "on" : ""}" data-ttab="${k}">${l}</button>`).join("")}</div>
       ${topicTab === "word"
-        ? (list.length ? list.map(w => wordCard(w, false)).join("") : `<div class="empty">No devotionals for this topic yet.</div>`)
-        : `<section class="card">${list.length ? list.map(itemRow).join("") : `<div class="empty">Nothing here yet — add a document from “Add & Remind”.</div>`}</section>`}`;
+        ? (list.length ? list.map(w => wordCard(w, false)).join("") : `<div class="empty"><p>No devotionals for this topic yet.</p></div>`)
+        : (list.length ? `<section class="block flush">${list.map(itemRow).join("")}</section>` : `<div class="empty"><p>Nothing here yet.</p><p class="hint">Add a document from More to fill this topic.</p></div>`)}`;
     view.querySelectorAll("[data-ttab]").forEach(b => b.onclick = () => { topicTab = b.dataset.ttab; renderTopic(id); });
+    fixClamps();
   }
 
   function itemRow(it) {
     let inner = "";
-    if (it.kind === "verse") inner = `<div class="t">“${esc(vText(it))}”</div><div class="ref">${esc(it.ref)}${vLabel(it)}</div>`;
-    else if (it.kind === "decl") inner = `<div class="t">${esc(it.text)}</div>${it.ref ? `<div class="ref">${esc(it.ref)}</div>` : ""}`;
-    else if (it.kind === "prayer") inner = `<h3 style="font-size:calc(18px * var(--fs))">${esc(it.title)}</h3><div class="prayer clamp" id="pr_${esc(it.id)}">${esc(it.text)}</div><button class="more-link" data-expand="pr_${esc(it.id)}">Read the full prayer</button>`;
-    else if (it.kind === "word") inner = `<h3 style="font-size:calc(18px * var(--fs))">${esc(it.title)}</h3><div class="ref">${esc(it.ref)}</div>`;
-    return `<div class="item"><div class="body">${inner}${it.src ? `<div class="src">${esc(it.src)}</div>` : ""}</div><div>${heart(it.id)}</div></div>`;
+    if (it.kind === "verse") inner = `<p class="t">${esc(vText(it))}</p><span class="ref-sm">${esc(it.ref)}${vLabel(it)}</span>`;
+    else if (it.kind === "decl") inner = `<p class="t">${esc(it.text)}</p>${it.ref ? `<span class="ref-sm">${esc(it.ref)}</span>` : ""}`;
+    else if (it.kind === "prayer") inner = `<h3>${esc(it.title)}</h3><div class="prayer clamp" id="pr_${esc(it.id)}">${esc(it.text)}</div><button class="more-link" data-expand="pr_${esc(it.id)}">Read the full prayer</button>`;
+    else if (it.kind === "word") inner = `<a href="#word/${esc(it.id)}" class="plain"><h3>${esc(it.title)}</h3></a><span class="ref-sm">${esc(it.ref)}</span>`;
+    return `<div class="item"><div class="body">${inner}${it.src ? `<p class="src">${esc(it.src)}</p>` : ""}</div>${heart(it.id)}</div>`;
   }
 
   function renderSaved() {
     const items = saved().map(byId).filter(Boolean);
-    view.innerHTML = `<h1>Saved</h1><p class="sub">Tap ♡ on anything to keep it here.</p>
-      ${items.length ? `<section class="card">${items.map(it => it.kind === "word" ? `<div class="item"><div class="body"><a href="#word/${esc(it.id)}"><h3 style="font-size:calc(18px * var(--fs))">${esc(it.title)}</h3></a><div class="ref">${esc(it.ref)}</div></div><div>${heart(it.id)}</div></div>` : itemRow(it)).join("")}</section>`
-        : `<div class="empty">Nothing saved yet.</div>`}`;
+    view.innerHTML = `<header class="page-head"><h1>Saved</h1><p class="lead">Verses, declarations and prayers you want to keep close.</p></header>
+      ${items.length ? `<section class="block flush">${items.map(itemRow).join("")}</section>`
+        : `<div class="empty"><p>Nothing saved yet.</p><p class="hint">Tap the heart on anything to keep it here.</p></div>`}`;
     fixClamps();
   }
 
   function renderWord(id) {
     const w = byId(id); if (!w) return go("saved");
-    view.innerHTML = `<a class="back" href="#saved">‹ Saved</a>` + wordCard(w, false);
+    view.innerHTML = `<a class="back" href="#saved">Saved</a>` + wordCard(w, false);
   }
-
-  function isStandalone() { return window.navigator.standalone || matchMedia("(display-mode: standalone)").matches; }
 
   function renderMore() {
     const docs = store.get("imports", []);
-    view.innerHTML = `<h1>More</h1><p class="sub">Make it yours, set reminders and add documents.</p>
+    view.innerHTML = `<header class="page-head"><h1>More</h1><p class="lead">Personalise the app, set a reminder and add your own documents.</p></header>
 
-      <section class="card">
-        <h2>🎨 Make it yours</h2>
+      <section class="block">
+        <h2>Personalise</h2>
         <div class="form">
           <label>Your name<input type="text" id="nameIn" maxlength="30" value="${esc(settings.name)}" placeholder="Your name"></label>
           <label>Bible version<select id="bibleIn"><option value="nkjv" ${settings.bible === "nkjv" ? "selected" : ""}>New King James (NKJV)</option><option value="kjv" ${settings.bible === "kjv" ? "selected" : ""}>King James (KJV)</option></select></label>
@@ -385,59 +412,49 @@ window.APP_VERSION = "1.1.0";
         <div class="swatches">${Object.entries(window.THEMES).map(([k, t]) => `<button class="swatch ${settings.theme === k ? "on" : ""}" data-theme="${k}" style="--sw:${t.light.accent};--sw2:${t.dark.accent}"><span></span>${t.name}</button>`).join("")}</div>
       </section>
 
-      <section class="card">
-        <h2>⏰ Daily prayer reminder</h2>
-        <p>Pick a time. Your iPhone Calendar will remind you every day — even with no data.</p>
-        <div class="row" style="margin:10px 0 12px"><label for="rtime">Remind me at</label><input type="time" id="rtime" value="${esc(settings.time)}"></div>
+      <section class="block">
+        <h2>Daily reminder</h2>
+        <p class="hint">Your iPhone Calendar will remind you at this time every day, even without data.</p>
+        <div class="setting-row"><label for="rtime">Remind me at</label><input type="time" id="rtime" value="${esc(settings.time)}"></div>
         <button class="btn block" id="icsBtn">Add daily reminder to Calendar</button>
         <details><summary>Other ways to be reminded</summary>
           <ol>
             <li><b>Shortcuts:</b> open the Shortcuts app → Automation → New → Time of Day → choose your time, Daily → action “Open URLs” → paste this app's link → set it to Run Immediately.</li>
-            <li><b>Alarm:</b> in the Clock app, add a daily alarm labelled “Pray 🙏🏾 – open Daily Word”.</li>
+            <li><b>Alarm:</b> in the Clock app, add a daily alarm labelled “Pray – open Daily Word”.</li>
           </ol>
         </details>
       </section>
 
-      <section class="card">
-        <h2>📄 Add a document</h2>
-        <p>Add a PDF or Word (.docx) file — a devotional, prayer or confessions. The app picks out the verses, declarations and prayers and adds them to your daily rotation and topics.</p>
+      <section class="block">
+        <h2>Add a document</h2>
+        <p class="hint">Add a devotional, prayer or confession as a PDF or Word file. Its verses, declarations and prayers join your daily readings and topics.</p>
         <label class="btn block file">Choose PDF or Word file<input type="file" id="fileIn" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" multiple></label>
         <details><summary>Or paste text instead</summary>
           <textarea id="pasteIn" placeholder="Paste a prayer, confessions or a devotional here…"></textarea>
-          <button class="btn ghost small" id="pasteBtn" style="margin-top:8px">Add this text</button>
+          <button class="btn ghost small" id="pasteBtn">Add this text</button>
         </details>
-        <p class="note" style="margin-top:8px">Files stay on your phone. Nothing is uploaded.</p>
+        <p class="hint small">Files stay on your phone. Nothing is uploaded.</p>
       </section>
 
-      ${docs.length ? `<section class="card"><h2>My added documents</h2>
+      ${docs.length ? `<section class="block"><h2>My added documents</h2>
         ${docs.map(d => `<div class="doc"><div class="n"><b>${esc(d.title || d.name)}</b><small>${plural(d.verses.length, "verse")} · ${plural(d.declarations.length, "declaration")} · ${plural(d.prayers.length, "prayer")}${d.word ? " · 1 word" : ""}</small></div><button class="btn ghost small" data-deldoc="${esc(d.id)}">Remove</button></div>`).join("")}
       </section>` : ""}
 
-      <section class="card">
+      <section class="block">
         <h2>Text size</h2>
-        <div class="row"><button class="btn ghost small" id="fsDown">A−</button><span class="spacer" style="text-align:center">${Math.round(settings.fs * 100)}%</span><button class="btn ghost small" id="fsUp">A+</button></div>
+        <div class="setting-row"><button class="btn ghost small" id="fsDown" aria-label="Smaller text">A−</button><span>${Math.round(settings.fs * 100)}%</span><button class="btn ghost small" id="fsUp" aria-label="Larger text">A+</button></div>
       </section>
 
-      ${!isStandalone() ? `<section class="card">
-        <h2>📲 Put it on your Home Screen</h2>
-        <ol style="padding-left:20px;margin:6px 0 0">
-          <li>Open this page in <b>Safari</b>.</li>
-          <li>Tap the <b>Share</b> button (square with arrow).</li>
-          <li>Choose <b>Add to Home Screen</b> → Add.</li>
-          <li>Open it once while online. After that it works with no data.</li>
-        </ol>
-      </section>` : ""}
-
-      <section class="card">
+      <section class="block">
         <h2>Backup</h2>
-        <p class="note">Keeps your added documents, saved items and streak safe if you change phones.</p>
-        <div class="row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
+        <p class="hint">Keeps your documents, testimonies, saved items and streak safe if you change phones.</p>
+        <div class="btn-row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
       </section>
 
-      <p class="note" style="text-align:center">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV text is public domain. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
+      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV text is public domain. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
     `;
     $("#ver").textContent = window.APP_VERSION || "1";
-    $("#nameIn").onchange = e => { settings.name = e.target.value.trim(); saveSettings(); toast(settings.name ? "Hello, " + settings.name + " 💛" : "Saved"); };
+    $("#nameIn").onchange = e => { settings.name = e.target.value.trim(); saveSettings(); toast(settings.name ? "Hello, " + settings.name : "Saved"); };
     $("#bibleIn").onchange = e => { settings.bible = e.target.value; saveSettings(); toast("Verses now in " + e.target.value.toUpperCase()); };
     view.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); window.applyTheme(); renderMore(); });
     view.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); window.applyTheme(); renderMore(); });
@@ -480,7 +497,7 @@ window.APP_VERSION = "1.1.0";
     openSheet(`<h3>Found in your ${pending.length > 1 ? "documents" : "document"}</h3>
       ${pending.map(r => `<div style="margin:10px 0 14px"><b>${esc(r.title)}</b>
         <div class="stat"><span>${plural(r.verses.length, "verse")}</span><span>${plural(r.declarations.length, "declaration")}</span><span>${plural(r.prayers.length, "prayer")}</span>${r.word ? "<span>1 word</span>" : ""}</div>
-        <div class="note">Topics: ${(r.docTopics.length ? r.docTopics : ["faith"]).map(t => topicIcon(t) + " " + esc(topicName(t))).join(", ")}</div>
+        <div class="note">Topics: ${(r.docTopics.length ? r.docTopics : ["faith"]).map(t => esc(topicName(t))).join(", ")}</div>
         ${r.declarations[0] ? `<p class="note" style="margin-top:6px">e.g. “${esc(r.declarations[0][0].slice(0, 140))}”</p>` : r.verses[0] ? `<p class="note" style="margin-top:6px">e.g. “${esc(r.verses[0][1].slice(0, 140))}”</p>` : ""}
       </div>`).join("")}
       ${total ? `<button class="btn block" id="confirmImp">Add to my app</button>` : `<p>Nothing usable was found. Try a different file, or paste the text instead.</p>`}
@@ -511,10 +528,10 @@ window.APP_VERSION = "1.1.0";
       "DTSTART:" + ds + "T" + hh + mm + "00",
       "DURATION:PT15M",
       "RRULE:FREQ=DAILY",
-      "SUMMARY:🙏🏾 Time to pray – Daily Word",
+      "SUMMARY:Time to pray – Daily Word",
       "DESCRIPTION:Open Daily Word for today's verse\\, declarations and prayer.\\n" + url,
       "URL:" + url,
-      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Time to pray 🙏🏾", "TRIGGER:PT0M", "END:VALARM",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Time to pray", "TRIGGER:PT0M", "END:VALARM",
       "END:VEVENT", "END:VCALENDAR"
     ].join("\r\n");
     const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
@@ -546,6 +563,7 @@ window.APP_VERSION = "1.1.0";
   function go(h) { location.hash = h; }
   function route() {
     if (window.speechSynthesis) window.speechSynthesis.cancel(); speaking = null;
+    if (!$("#sheet").hidden) closeSheet();
     const h = location.hash.slice(1) || "today";
     const [page, arg] = h.split("/");
     document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (page === "topic" ? "topics" : page === "word" ? "saved" : page)));
