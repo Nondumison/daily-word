@@ -115,7 +115,7 @@ ul.decl p { font: 400 calc(18px * var(--fs)) / 1.5 var(--serif); margin: 0; }
 .item .body { flex: 1; min-width: 0; }
 .item .t { font: 400 calc(18px * var(--fs)) / 1.5 var(--serif); margin: 0; }
 .item h3 { font-size: calc(18px * var(--fs)); margin-bottom: 8px; }
-.item .icon-btn { margin: -6px -8px 0 0; }
+.item-actions { display: flex; margin: -6px -8px 0 0; align-self: flex-start; }
 .item .src { margin-top: 8px; }
 a.plain { text-decoration: none; color: inherit; }
 
@@ -184,3 +184,9 @@ details .btn { margin-top: 10px; }
 .choice-list button.on { color: var(--accent); font-weight: 600; }
 .choice-list svg { width: 18px; height: 18px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 14px; font-size: 14.5px; z-index: 20; max-width: 88vw; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }
+
+.field-note { font-weight: 400; font-size: calc(13.5px * var(--fs)); color: var(--muted); }
+.saved-wording { display: grid; gap: 10px; margin: 0 0 18px; }
+.sw-item { background: var(--card); border-radius: 14px; padding: 12px 14px; box-shadow: 0 0 0 1px var(--line); }
+.sw-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px 4px 0; }
+.sw-item p { font: 400 calc(16px * var(--fs)) / 1.5 var(--serif); margin: 0; }

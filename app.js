@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.2.0";
+window.APP_VERSION = "1.3.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -13,11 +13,20 @@ window.APP_VERSION = "1.2.0";
     get(k, d) { try { const v = localStorage.getItem("dw." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem("dw." + k, JSON.stringify(v)); return true; } catch (e) { toast("Your phone's storage is full — couldn't save."); return false; } }
   };
-  const settings = Object.assign({ fs: 1, time: "06:00", name: "Nondu", bible: "nkjv", theme: "plum", mode: "auto" }, store.get("settings", {}));
+  const settings = Object.assign({ fs: 1, time: "06:00", name: "Nondu", bible: "nkjv", theme: "plum", mode: "auto", useMine: true, prefer: "TPT" }, store.get("settings", {}));
   const saveSettings = () => store.set("settings", settings);
   // Bible version: built-in verses can show NKJV or KJV; imported verses keep their own wording.
-  const vText = v => (!v.src && settings.bible === "nkjv" && window.NKJV && window.NKJV[v.ref]) ? window.NKJV[v.ref] : v.text;
-  const vLabel = v => v.src ? "" : (settings.bible === "nkjv" ? " · NKJV" : " · KJV");
+  // Your own pasted wording (e.g. TPT, AMP) for a verse, keyed by reference: { "Isaiah 26:3": { TPT: "...", AMP: "..." } }
+  const MY_VERSIONS = ["TPT", "AMP", "AMPC", "NIV", "NLT", "ESV", "MSG", "Other"];
+  const myVerses = () => store.get("myverses", {});
+  function mine(ref) {
+    if (!settings.useMine) return null;
+    const m = myVerses()[ref]; if (!m) return null;
+    const ver = m[settings.prefer] ? settings.prefer : Object.keys(m)[0];
+    return ver ? { ver, text: m[ver] } : null;
+  }
+  const vText = v => { const m = mine(v.ref); if (m) return m.text; return (!v.src && settings.bible === "nkjv" && window.NKJV && window.NKJV[v.ref]) ? window.NKJV[v.ref] : v.text; };
+  const vLabel = v => { const m = mine(v.ref); if (m) return " · " + m.ver; return v.src ? "" : (settings.bible === "nkjv" ? " · NKJV" : " · KJV"); };
   document.documentElement.style.setProperty("--fs", settings.fs);
 
   // ---------- dates ----------
@@ -204,7 +213,7 @@ window.APP_VERSION = "1.2.0";
       ${testimonyHighlight()}
 
       ${v ? `<section class="block">
-        <div class="block-head"><h2>Verse for today</h2>${shareBtn(v.id)}${heart(v.id)}</div>
+        <div class="block-head"><h2>Verse for today</h2>${wordingBtn(v)}${shareBtn(v.id)}${heart(v.id)}</div>
         <p class="verse">${esc(vText(v))}</p>
         <p class="ref">${esc(v.ref)}${vLabel(v)}</p>
       </section>` : ""}
@@ -348,6 +357,39 @@ window.APP_VERSION = "1.2.0";
     const y = window.scrollY; route(); window.scrollTo(0, y);
   }
 
+  // ---------- your own wording for a verse ----------
+  const wordingBtn = v => `<button class="icon-btn ${myVerses()[v.ref] ? "on" : ""}" data-wording="${esc(v.ref)}" aria-label="Add your own wording">${icon("edit")}</button>`;
+
+  function editWording(ref) {
+    const all = myVerses(), cur = all[ref] || {};
+    const used = Object.keys(cur);
+    const first = MY_VERSIONS.find(x => !used.includes(x)) || "TPT";
+    openSheet(`<h3>${esc(ref)}</h3>
+      <p class="hint">Copy this verse from your Bible app (YouVersion has TPT and the Amplified) and paste it here. The app will show your wording for this verse from now on.</p>
+      ${used.length ? `<div class="saved-wording">${used.map(ver => `<div class="sw-item"><div class="sw-head"><b>${esc(ver)}</b><button class="text-btn quiet" data-delwording="${esc(ver)}">Remove</button></div><p>${esc(cur[ver])}</p></div>`).join("")}</div>` : ""}
+      <div class="form">
+        <label>Version<select id="wVer">${MY_VERSIONS.map(x => `<option ${x === first ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label>Verse text<textarea id="wText" placeholder="Paste the verse here"></textarea></label>
+      </div>
+      <button class="btn block" id="wSave">Save wording</button>
+      <button class="btn ghost block" data-close>Cancel</button>`);
+    const fill = () => { $("#wText").value = cur[$("#wVer").value] || ""; };
+    $("#wVer").onchange = fill; fill();
+    $("#wSave").onclick = () => {
+      const text = $("#wText").value.trim().replace(/^["“]|["”]$/g, "").trim();
+      if (text.length < 5) return toast("Paste the verse first.");
+      const ver = $("#wVer").value;
+      const a = myVerses(); a[ref] = Object.assign(a[ref] || {}, { [ver]: text });
+      if (!store.set("myverses", a)) return;
+      settings.useMine = true; saveSettings();
+      closeSheet(); toast("Saved your " + ver + " wording"); const y = window.scrollY; route(); window.scrollTo(0, y);
+    };
+    document.querySelectorAll("[data-delwording]").forEach(b => b.onclick = () => {
+      const a = myVerses(); if (a[ref]) { delete a[ref][b.dataset.delwording]; if (!Object.keys(a[ref]).length) delete a[ref]; }
+      store.set("myverses", a); closeSheet(); toast("Removed"); const y = window.scrollY; route(); window.scrollTo(0, y);
+    });
+  }
+
   function renderTopics() {
     view.innerHTML = `<header class="page-head"><h1>Topics</h1><p class="lead">Choose what you're believing God for.</p></header>
       <nav class="list">${TOPICS.map(t => {
@@ -380,7 +422,7 @@ window.APP_VERSION = "1.2.0";
     else if (it.kind === "decl") inner = `<p class="t">${esc(it.text)}</p>${it.ref ? `<span class="ref-sm">${esc(it.ref)}</span>` : ""}`;
     else if (it.kind === "prayer") inner = `<h3>${esc(it.title)}</h3><div class="prayer clamp" id="pr_${esc(it.id)}">${esc(it.text)}</div><button class="more-link" data-expand="pr_${esc(it.id)}">Read the full prayer</button>`;
     else if (it.kind === "word") inner = `<a href="#word/${esc(it.id)}" class="plain"><h3>${esc(it.title)}</h3></a><span class="ref-sm">${esc(it.ref)}</span>`;
-    return `<div class="item"><div class="body">${inner}${it.src ? `<p class="src">${esc(it.src)}</p>` : ""}</div>${heart(it.id)}</div>`;
+    return `<div class="item"><div class="body">${inner}${it.src ? `<p class="src">${esc(it.src)}</p>` : ""}</div><div class="item-actions">${it.kind === "verse" ? wordingBtn(it) : ""}${heart(it.id)}</div></div>`;
   }
 
   function renderSaved() {
@@ -405,6 +447,10 @@ window.APP_VERSION = "1.2.0";
         <div class="form">
           <label>Your name<input type="text" id="nameIn" maxlength="30" value="${esc(settings.name)}" placeholder="Your name"></label>
           <label>Bible version<select id="bibleIn"><option value="nkjv" ${settings.bible === "nkjv" ? "selected" : ""}>New King James (NKJV)</option><option value="kjv" ${settings.bible === "kjv" ? "selected" : ""}>King James (KJV)</option></select></label>
+          ${(() => { const n = Object.keys(myVerses()).length; return `<label>Your own wording<select id="mineIn">
+            <option value="off" ${!settings.useMine ? "selected" : ""}>Don't use</option>
+            ${["TPT", "AMP"].map(x => `<option value="${x}" ${settings.useMine && settings.prefer === x ? "selected" : ""}>Use it, ${x} first</option>`).join("")}
+          </select><span class="field-note">${n ? `You've added your own wording for ${plural(n, "verse")}.` : "Tap the pencil on any verse to paste TPT, Amplified or another version."}</span></label>`; })()}
         </div>
         <div class="lbl">Appearance</div>
         <div class="seg">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${settings.mode === k ? "on" : ""}" data-mode="${k}">${l}</button>`).join("")}</div>
@@ -451,10 +497,11 @@ window.APP_VERSION = "1.2.0";
         <div class="btn-row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
       </section>
 
-      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV text is public domain. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
+      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV text is public domain. Wording you paste in stays on your phone. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
     `;
     $("#ver").textContent = window.APP_VERSION || "1";
     $("#nameIn").onchange = e => { settings.name = e.target.value.trim(); saveSettings(); toast(settings.name ? "Hello, " + settings.name : "Saved"); };
+    $("#mineIn").onchange = e => { const v = e.target.value; settings.useMine = v !== "off"; if (v !== "off") settings.prefer = v; saveSettings(); toast("Saved"); };
     $("#bibleIn").onchange = e => { settings.bible = e.target.value; saveSettings(); toast("Verses now in " + e.target.value.toUpperCase()); };
     view.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); window.applyTheme(); renderMore(); });
     view.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); window.applyTheme(); renderMore(); });
@@ -580,6 +627,7 @@ window.APP_VERSION = "1.2.0";
   document.addEventListener("click", e => {
     const th = e.target.closest("[data-thank]"); if (th) { thank(th.dataset.thank); return; }
     if (e.target.closest("[data-new-t]")) { editTestimony(null); return; }
+    const wd = e.target.closest("[data-wording]"); if (wd) { editWording(wd.dataset.wording); return; }
     const et = e.target.closest("[data-edit-t]"); if (et) { editTestimony(et.dataset.editT); return; }
     const s = e.target.closest("[data-save]"); if (s) { toggleSave(s.dataset.save, s); return; }
     const sh = e.target.closest("[data-share]"); if (sh) { share(sh.dataset.share); return; }

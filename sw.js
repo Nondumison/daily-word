@@ -1,5 +1,5 @@
 // Offline support: caches the whole app on first visit.
-const CACHE = "daily-word-v1.2.0";
+const CACHE = "daily-word-v1.3.0";
 const FILES = [
   "./", "index.html", "styles.css", "theme.js", "content.js", "nkjv.js", "parse.js", "app.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
