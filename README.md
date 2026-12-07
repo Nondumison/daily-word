@@ -15,3 +15,9 @@ The Bible tab reads `bible/bsb.json` (Berean Standard Bible) and `bible/kjv.json
 Each file is an array of 66 books → chapters → verses. The service worker keeps them in a separate
 `daily-word-bible-v1` cache so app updates don't download them again. BSB is saved on first visit; KJV the first time it's opened.
 NKJV, NIV, TPT and Amplified are copyrighted and can't be bundled in full.
+
+## Family copy
+`node tools/build-family.js` writes a copy to `../daily-word-family` without Nondu's own prayers and confessions
+(the items from her Word documents), keeping Ps L Sifuba's devotionals, scripture and all features.
+`edition.js` names each copy and gives it its own storage prefix (`dw.` / `dwf.`) and cache name, so two copies
+on one phone never share data. Rebuild and push the family repo after every change here.

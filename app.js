@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.6.0";
+window.APP_VERSION = "1.7.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -8,12 +8,22 @@ window.APP_VERSION = "1.6.0";
   const topicName = id => (TOPICS.find(t => t.id === id) || {}).name || id;
   const topicIcon = id => (TOPICS.find(t => t.id === id) || {}).icon || "•";
 
+  // ---------- edition ----------
+  // edition.js says which copy this is (yours or the family copy). Each copy keeps its own data.
+  const ED = Object.assign({ id: "main", prefix: "dw.", defaultName: "", welcome: false }, self.EDITION || {});
+  const P = ED.prefix;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let installEvt = null;
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (location.hash === "#more") route(); });
+
   // ---------- storage ----------
   const store = {
-    get(k, d) { try { const v = localStorage.getItem("dw." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem("dw." + k, JSON.stringify(v)); return true; } catch (e) { toast("Your phone's storage is full — couldn't save."); return false; } }
+    get(k, d) { try { const v = localStorage.getItem(P + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); return true; } catch (e) { toast("Your phone's storage is full — couldn't save."); return false; } }
   };
-  const settings = Object.assign({ fs: 1, time: "06:00", name: "Nondu", bible: "nkjv", theme: "plum", mode: "auto", useMine: true, prefer: "TPT", bver: "bsb" }, store.get("settings", {}));
+  const settings = Object.assign({ fs: 1, time: "06:00", name: ED.defaultName, bible: "nkjv", theme: "plum", mode: "auto", useMine: true, prefer: "TPT", bver: "bsb" }, store.get("settings", {}));
   const saveSettings = () => store.set("settings", settings);
   // Bible version: built-in verses can show NKJV or KJV; imported verses keep their own wording.
   // Your own pasted wording (e.g. TPT, AMP) for a verse, keyed by reference: { "Isaiah 26:3": { TPT: "...", AMP: "..." } }
@@ -330,7 +340,7 @@ window.APP_VERSION = "1.6.0";
       <div class="form">
         <label>Type<select id="tType">${Object.entries(TTYPES).map(([k, l]) => `<option value="${k}" ${k === cur.type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Date<input type="date" id="tDate" value="${esc(cur.date)}"></label>
-        <label>Title<input type="text" id="tTitle" maxlength="120" placeholder="e.g. Passed my CTFL exam" value="${esc(cur.title)}"></label>
+        <label>Title<input type="text" id="tTitle" maxlength="120" placeholder="e.g. Passed my exam" value="${esc(cur.title)}"></label>
         <label>What happened?<textarea id="tText" placeholder="Write it down so you never forget what God did…">${esc(cur.text)}</textarea></label>
       </div>
       <button class="btn block" id="tSave">Save</button>
@@ -565,15 +575,23 @@ window.APP_VERSION = "1.6.0";
         <div class="swatches">${Object.entries(window.THEMES).map(([k, t]) => `<button class="swatch ${settings.theme === k ? "on" : ""}" data-theme="${k}" style="--sw:${t.light.accent};--sw2:${t.dark.accent}"><span></span>${t.name}</button>`).join("")}</div>
       </section>
 
+      ${ED.welcome && !isStandalone() ? `<section class="block"><h2>Install the app</h2><p class="hint">Add Daily Word to your home screen so it opens like an app and works offline.</p>${installHelp()}</section>` : ""}
+
       <section class="block">
         <h2>Daily reminder</h2>
-        <p class="hint">Your iPhone Calendar will remind you at this time every day, even without data.</p>
+        <p class="hint">${isAndroid ? "Google Calendar" : "Your phone's Calendar"} will remind you at this time every day, even without data.</p>
         <div class="setting-row"><label for="rtime">Remind me at</label><input type="time" id="rtime" value="${esc(settings.time)}"></div>
-        <button class="btn block" id="icsBtn">Add daily reminder to Calendar</button>
+        ${isAndroid
+          ? `<button class="btn block" id="gcalBtn">Add daily reminder to Google Calendar</button>`
+          : `<button class="btn block" id="icsBtn">Add daily reminder to Calendar</button>`}
         <details><summary>Other ways to be reminded</summary>
           <ol>
-            <li><b>Shortcuts:</b> open the Shortcuts app → Automation → New → Time of Day → choose your time, Daily → action “Open URLs” → paste this app's link → set it to Run Immediately.</li>
-            <li><b>Alarm:</b> in the Clock app, add a daily alarm labelled “Pray – open Daily Word”.</li>
+            ${isAndroid
+              ? `<li><b>Calendar file:</b> <button class="link" id="icsBtn">download a reminder file</button> and open it with your Calendar app.</li>
+                 <li><b>Alarm:</b> in the Clock app, add a daily alarm labelled “Pray – open Daily Word”.</li>`
+              : `<li><b>Shortcuts:</b> open the Shortcuts app → Automation → New → Time of Day → choose your time, Daily → action “Open URLs” → paste this app's link → set it to Run Immediately.</li>
+                 <li><b>Google Calendar:</b> <button class="link" id="gcalBtn">add a daily event</button> (needs data once).</li>
+                 <li><b>Alarm:</b> in the Clock app, add a daily alarm labelled “Pray – open Daily Word”.</li>`}
           </ol>
         </details>
       </section>
@@ -604,7 +622,7 @@ window.APP_VERSION = "1.6.0";
         <div class="btn-row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
       </section>
 
-      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV and Berean Standard Bible (BSB) text are public domain. Wording you paste in stays on your phone. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
+      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV, BSB, WEB and ASV texts are public domain. NIV, NKJV, AMP, TPT and other versions open in YouVersion. Wording you paste in stays on your phone. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
     `;
     $("#ver").textContent = window.APP_VERSION || "1";
     $("#nameIn").onchange = e => { settings.name = e.target.value.trim(); saveSettings(); toast(settings.name ? "Hello, " + settings.name : "Saved"); };
@@ -614,6 +632,8 @@ window.APP_VERSION = "1.6.0";
     view.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); window.applyTheme(); renderMore(); });
     $("#rtime").onchange = e => { settings.time = e.target.value || "06:00"; saveSettings(); };
     $("#icsBtn").onclick = downloadIcs;
+    $("#gcalBtn").onclick = googleCalendar;
+    const ib = $("#installBtn"); if (ib) ib.onclick = async () => { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === "accepted") toast("Installed. Find Daily Word on your home screen."); renderMore(); };
     $("#fileIn").onchange = e => handleFiles([...e.target.files]);
     $("#pasteBtn").onclick = () => { const t = $("#pasteIn").value.trim(); if (t.length < 20) return toast("Paste a bit more text first."); previewImport([{ name: "Pasted text " + new Date().toLocaleDateString("en-ZA"), text: t }]); };
     view.querySelectorAll("[data-deldoc]").forEach(b => b.onclick = () => {
@@ -667,6 +687,36 @@ window.APP_VERSION = "1.6.0";
     };
   }
 
+  function googleCalendar() {
+    const [hh, mm] = (settings.time || "06:00").split(":");
+    const d = new Date(); d.setDate(d.getDate() + 1);
+    const ds = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +hh, +mm + 15);
+    const url = location.href.split("#")[0];
+    const q = new URLSearchParams({ action: "TEMPLATE", text: "Time to pray – Daily Word", details: "Open Daily Word for today's verse, declarations and prayer.\n" + url,
+      dates: `${ds}T${hh}${mm}00/${ds}T${pad(end.getHours())}${pad(end.getMinutes())}00`, recur: "RRULE:FREQ=DAILY", ctz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Johannesburg" });
+    window.open("https://calendar.google.com/calendar/render?" + q.toString(), "_blank");
+  }
+
+  // ---------- install & welcome (family copy) ----------
+  function installHelp() {
+    if (isStandalone()) return "";
+    if (installEvt) return `<button class="btn block" id="installBtn">Install Daily Word on this phone</button>`;
+    if (isIOS) return `<ol class="steps-num"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with an arrow).</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`;
+    return `<ol class="steps-num"><li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li></ol>`;
+  }
+  function welcome() {
+    if (!ED.welcome || store.get("welcomed", false)) return;
+    openSheet(`<h3>Welcome to Daily Word</h3>
+      <p>A verse, declarations and a prayer every day, plus the Bible, a journal and your testimonies. It works without data.</p>
+      <div class="form"><label>What should we call you?<input type="text" id="wName" maxlength="30" placeholder="Your name" autocomplete="given-name"></label></div>
+      ${isStandalone() ? "" : `<div class="lbl">Put it on your home screen</div>${installHelp()}`}
+      <p class="note">Everything you write or add stays private on your phone.</p>
+      <button class="btn block" id="wGo">Start</button>`);
+    const ib = $("#installBtn"); if (ib) ib.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; ib.remove(); };
+    $("#wGo").onclick = () => { settings.name = $("#wName").value.trim(); saveSettings(); store.set("welcomed", true); closeSheet(); route(); };
+  }
+
   // ---------- reminder (.ics) ----------
   function downloadIcs() {
     const [hh, mm] = (settings.time || "06:00").split(":");
@@ -698,7 +748,7 @@ window.APP_VERSION = "1.6.0";
 
   // ---------- backup ----------
   function exportBackup() {
-    const data = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("dw.")) data[k] = localStorage.getItem(k); }
+    const data = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(P)) data[k.slice(P.length)] = localStorage.getItem(k); }
     const blob = new Blob([JSON.stringify({ app: "daily-word", date: todayKey(), data })], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "daily-word-backup-" + todayKey() + ".json";
     document.body.appendChild(a); a.click(); a.remove();
@@ -708,7 +758,7 @@ window.APP_VERSION = "1.6.0";
     try {
       const j = JSON.parse(await f.text());
       if (j.app !== "daily-word") throw new Error();
-      Object.entries(j.data).forEach(([k, v]) => k.startsWith("dw.") && localStorage.setItem(k, v));
+      Object.entries(j.data).forEach(([k, v]) => localStorage.setItem(P + k.replace(/^dwf?\./, ""), v));
       toast("Backup restored"); setTimeout(() => location.reload(), 600);
     } catch { toast("That isn't a Daily Word backup file."); }
   }
@@ -716,7 +766,16 @@ window.APP_VERSION = "1.6.0";
   // ---------- Bible reader ----------
   // Full text is loaded from bible/<ver>.json: an array of 66 books → chapters → verses (index = verse − 1).
   const BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Solomon","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
-  const BVERS = { bsb: { short: "BSB", name: "Berean Standard Bible", note: "Modern, clear English" }, kjv: { short: "KJV", name: "King James Version", note: "Traditional wording" } };
+  const BVERS = {
+    bsb: { short: "BSB", name: "Berean Standard Bible", note: "Modern, clear English" },
+    web: { short: "WEB", name: "World English Bible", note: "Modern English, a little more literal" },
+    kjv: { short: "KJV", name: "King James Version", note: "Traditional wording" },
+    asv: { short: "ASV", name: "American Standard Version", note: "Classic, close to the KJV" }
+  };
+  // Copyrighted versions can't be stored in the app; these open the same passage in YouVersion (needs data).
+  const USFM = "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ");
+  const YV = [["NIV", 111], ["NKJV", 114], ["AMP", 1588], ["AMPC", 8], ["TPT", 1849], ["ESV", 59], ["NLT", 116], ["MSG", 97]];
+  const yvLinks = (b, c, v) => YV.map(([n, id]) => `<a class="chip" target="_blank" rel="noopener" href="https://www.bible.com/bible/${id}/${USFM[b]}.${c}${v ? "." + v : ""}.${n}">${n}</a>`).join("");
   const ALIAS = { psalm: 18, ps: 18, pss: 18, song: 21, songs: 21, sos: 21, canticles: 21, mt: 39, mk: 40, lk: 41, jn: 42, jhn: 42, jas: 58, jm: 58, phm: 56, philem: 56, jude: 64, judg: 6, rev: 65, revelations: 65, eccl: 20, qoh: 20, ezek: 25, eze: 25 };
   const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   function findBook(s) {
@@ -761,8 +820,10 @@ window.APP_VERSION = "1.6.0";
   function bindBibleBar() {
     $("#bkBtn").onclick = () => bookPicker();
     $("#verBtn").onclick = () => {
-      openSheet(`<h3>Translation</h3><p class="note">Both are complete Bibles that work without data once opened.</p>
-        <div class="choice-list">${Object.entries(BVERS).map(([k, x]) => `<button class="${k === bver() ? "on" : ""}" data-bver="${k}"><span><b>${x.name} (${x.short})</b><br><small class="note">${x.note}</small></span>${k === bver() ? icon("check") : ""}</button>`).join("")}</div>`);
+      openSheet(`<h3>Translation</h3><p class="note">Complete Bibles that work without data once opened.</p>
+        <div class="choice-list">${Object.entries(BVERS).map(([k, x]) => `<button class="${k === bver() ? "on" : ""}" data-bver="${k}"><span><b>${x.name} (${x.short})</b><br><small class="note">${x.note}</small></span>${k === bver() ? icon("check") : ""}</button>`).join("")}</div>
+        <h4>Other versions</h4><p class="note">These open ${esc(bRef(bpos().b, bpos().c))} in YouVersion and need data.</p>
+        <div class="chips">${yvLinks(bpos().b, bpos().c)}</div>`);
       document.querySelectorAll("[data-bver]").forEach(b => b.onclick = () => { settings.bver = b.dataset.bver; saveSettings(); closeSheet(); route(); });
     };
   }
@@ -798,7 +859,7 @@ window.APP_VERSION = "1.6.0";
         ${prev ? `<a href="#${bHash(prev[0], prev[1])}" class="prev"><small>Previous</small>${esc(bRef(prev[0], prev[1]))}</a>` : "<span></span>"}
         ${next ? `<a href="#${bHash(next[0], next[1])}" class="next"><small>Next</small>${esc(bRef(next[0], next[1]))}</a>` : "<span></span>"}
       </nav>
-      <p class="fine">${ver === "bsb" ? "Berean Standard Bible (BSB), dedicated to the public domain." : "King James Version (KJV), public domain."} Tap a verse to save or share it.</p>`,
+      <p class="fine">${BVERS[ver].name} (${BVERS[ver].short}), public domain. Tap a verse to highlight, save or share it.</p>`,
       esc(bRef(b, c)));
     bindBibleBar();
     view.querySelector(".scripture").onclick = e => { const li = e.target.closest("li[data-v]"); if (li) verseActions(b, c, +li.dataset.v, li); };
@@ -822,7 +883,9 @@ window.APP_VERSION = "1.6.0";
         <button id="vaShare">${icon("share")}<span>Share</span></button>
         <button id="vaCopy">${svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}<span>Copy</span></button>
         <button id="vaMine">${icon("edit")}<span>My wording</span></button>
-      </div>`);
+      </div>
+      <div class="lbl yv-lbl">Read in another version <span class="field-note">(opens YouVersion)</span></div>
+      <div class="chips">${yvLinks(b, c, v)}</div>`);
     const plain = `"${text}" — ${ref} ${BVERS[ver].short}`;
     const done = () => li.classList.remove("sel");
     $("#sheet .sheet-bg").addEventListener("click", done, { once: true });
@@ -946,6 +1009,7 @@ window.APP_VERSION = "1.6.0";
 
   buildLibrary();
   route();
+  welcome();
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});

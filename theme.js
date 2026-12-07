@@ -19,7 +19,7 @@
   const mq = matchMedia("(prefers-color-scheme: dark)");
   function apply() {
     let s = {};
-    try { s = JSON.parse(localStorage.getItem("dw.settings") || "{}"); } catch (e) {}
+    try { s = JSON.parse(localStorage.getItem(((self.EDITION || {}).prefix || "dw.") + "settings") || "{}"); } catch (e) {}
     const theme = THEMES[s.theme] || THEMES.plum;
     const mode = s.mode === "light" || s.mode === "dark" ? s.mode : (mq.matches ? "dark" : "light");
     const vars = Object.assign({}, base[mode], theme[mode]);

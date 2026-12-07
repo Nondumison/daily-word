@@ -308,3 +308,12 @@ h4.month + .jentry { border-top: 1px solid var(--line); }
 .jtext.clamp { max-height: 8.3em; }
 .prompt-in { font: italic 400 calc(17px * var(--fs)) / 1.5 var(--serif); color: var(--muted); border-left: 2px solid var(--gold); padding-left: 14px; margin: 0 0 18px; }
 textarea.tall { min-height: 220px; }
+
+/* ---------- other versions, install steps ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-block; padding: 7px 13px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); color: var(--accent); font-weight: 700; font-size: 13px; letter-spacing: .03em; text-decoration: none; }
+.chip:active { background: var(--accent-soft); }
+.yv-lbl { margin: 22px 0 10px; }
+.sheet-card h4 + .note { margin-top: -2px; }
+ol.steps-num { margin: 0 0 16px; padding-left: 22px; color: var(--ink); }
+ol.steps-num li { margin: 0 0 6px; }
