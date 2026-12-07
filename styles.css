@@ -211,3 +211,54 @@ details .btn { margin-top: 10px; }
 .sw-item { background: var(--card); border-radius: 14px; padding: 12px 14px; box-shadow: 0 0 0 1px var(--line); }
 .sw-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px 4px 0; }
 .sw-item p { font: 400 calc(16px * var(--fs)) / 1.5 var(--serif); margin: 0; }
+
+/* ---------- Bible ---------- */
+.top-list { margin: 0 0 36px; }
+.ref .ctx { margin-left: auto; font-weight: 600; font-size: calc(14px * var(--fs)); color: var(--accent); text-decoration: none; letter-spacing: 0; }
+.bible-bar { position: sticky; top: env(safe-area-inset-top); z-index: 4; display: flex; align-items: center; gap: 6px; margin: -28px -20px 0; padding: 12px 14px 12px 20px;
+  background: color-mix(in srgb, var(--bg) 96%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); border-bottom: 1px solid var(--line); box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 var(--bg); }
+.bible-bar .bk { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 0; font: 600 calc(18px * var(--fs)) / 1.2 var(--serif); color: var(--ink); cursor: pointer; text-align: left; }
+.bible-bar .bk svg { color: var(--muted); }
+.ver-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; letter-spacing: .04em; cursor: pointer; }
+.bible-bar .icon-btn { text-decoration: none; color: var(--ink); }
+.chapter { padding: 34px 0 8px; }
+.ch-book { margin: 0; text-align: center; font-size: calc(13px * var(--fs)); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.ch-num { text-align: center; font: 500 calc(64px * var(--fs)) / 1 var(--serif); color: var(--gold); margin: 6px 0 30px; }
+.ch-num::after { content: ""; display: block; width: 28px; height: 1.5px; background: var(--gold); opacity: .6; margin: 22px auto 0; }
+ol.scripture { list-style: none; margin: 0; padding: 0; }
+ol.scripture li { position: relative; font: 400 calc(19px * var(--fs)) / 1.7 var(--serif); padding: 3px 8px 3px 30px; margin: 0 -8px 8px; border-radius: 8px; cursor: pointer; text-wrap: pretty; transition: background .2s; }
+ol.scripture sup { position: absolute; left: 6px; top: .62em; font: 600 calc(11.5px * var(--fs)) / 1 var(--sans); color: var(--gold); width: 20px; text-align: right; }
+ol.scripture li.marked { background: var(--gold-soft); }
+ol.scripture li.sel { background: var(--accent-soft); }
+ol.scripture li.flash { animation: flash 2.4s ease-out; }
+@keyframes flash { 0%, 40% { background: var(--accent-soft); } 100% { background: transparent; } }
+ol.scripture li.marked.flash { animation: none; }
+.ch-nav { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); margin-top: 36px; padding-top: 18px; }
+.ch-nav a { display: flex; flex-direction: column; text-decoration: none; font-weight: 600; font-size: calc(15px * var(--fs)); padding: 6px 0; }
+.ch-nav small { font-weight: 500; color: var(--muted); font-size: 12.5px; }
+.ch-nav .next { text-align: right; align-items: flex-end; }
+.ch-nav .prev small::before { content: "‹ "; }
+.ch-nav .next small::after { content: " ›"; }
+.sheet-ref { font-size: calc(14px * var(--fs)); font-weight: 600; color: var(--gold); margin: 0 0 8px; }
+.sheet-verse { font: 400 calc(20px * var(--fs)) / 1.55 var(--serif); margin: 0 0 22px; }
+.actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.actions button { display: grid; justify-items: center; gap: 6px; border: 0; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 14px; padding: 14px 4px 12px; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.actions button svg { color: var(--accent); }
+.actions button.on { color: var(--accent); }
+.sheet-back { margin: -10px 0 4px -10px; }
+.sheet-back::before { content: "‹"; font-size: 18px; line-height: 1; }
+.book-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.book-grid button { border: 0; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 11px; padding: 9px 12px; text-align: left; font-size: calc(15px * var(--fs)); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.book-grid button.on, .ch-grid a.on { box-shadow: 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 600; }
+.sheet-card h4:first-of-type { margin-top: 6px; }
+.ch-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.ch-grid a { display: grid; place-items: center; aspect-ratio: 1; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 11px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: calc(15px * var(--fs)); }
+input.search { -webkit-appearance: none; appearance: none; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; width: 100%; min-height: 48px; margin: 0 0 18px; outline: none; }
+input.search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.go-ref { display: flex; align-items: center; justify-content: space-between; text-decoration: none; font-weight: 600; padding: 14px 0; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.go-ref svg { width: 18px; height: 18px; }
+.res-count { margin-bottom: 10px; }
+a.hit { display: block; text-decoration: none; color: var(--ink); padding: 16px 0; border-bottom: 1px solid var(--line); }
+a.hit .ref-sm { margin: 0 0 4px; color: var(--gold); font-weight: 600; }
+a.hit .t { font: 400 calc(17px * var(--fs)) / 1.55 var(--serif); margin: 0; }
+mark { background: var(--gold-soft); color: inherit; border-radius: 3px; padding: 0 1px; }

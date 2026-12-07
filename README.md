@@ -9,3 +9,9 @@ Plain HTML/CSS/JS, no build step. Works offline after the first visit (service w
 
 Run locally: `python3 -m http.server 8765` in this folder → http://localhost:8765
 Personal details (manager's name, company, salary figure, age) are deliberately left out of `content.js`; import the original files on the phone to get the full personal text (stored only on the device).
+
+## Bible
+The Bible tab reads `bible/bsb.json` (Berean Standard Bible) and `bible/kjv.json` (King James), both public domain.
+Each file is an array of 66 books → chapters → verses. The service worker keeps them in a separate
+`daily-word-bible-v1` cache so app updates don't download them again. BSB is saved on first visit; KJV the first time it's opened.
+NKJV, NIV, TPT and Amplified are copyrighted and can't be bundled in full.

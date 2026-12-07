@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.4.0";
+window.APP_VERSION = "1.5.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -13,7 +13,7 @@ window.APP_VERSION = "1.4.0";
     get(k, d) { try { const v = localStorage.getItem("dw." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem("dw." + k, JSON.stringify(v)); return true; } catch (e) { toast("Your phone's storage is full — couldn't save."); return false; } }
   };
-  const settings = Object.assign({ fs: 1, time: "06:00", name: "Nondu", bible: "nkjv", theme: "plum", mode: "auto", useMine: true, prefer: "TPT" }, store.get("settings", {}));
+  const settings = Object.assign({ fs: 1, time: "06:00", name: "Nondu", bible: "nkjv", theme: "plum", mode: "auto", useMine: true, prefer: "TPT", bver: "bsb" }, store.get("settings", {}));
   const saveSettings = () => store.set("settings", settings);
   // Bible version: built-in verses can show NKJV or KJV; imported verses keep their own wording.
   // Your own pasted wording (e.g. TPT, AMP) for a verse, keyed by reference: { "Isaiah 26:3": { TPT: "...", AMP: "..." } }
@@ -25,8 +25,8 @@ window.APP_VERSION = "1.4.0";
     const ver = m[settings.prefer] ? settings.prefer : Object.keys(m)[0];
     return ver ? { ver, text: m[ver] } : null;
   }
-  const vText = v => { const m = mine(v.ref); if (m) return m.text; return (!v.src && settings.bible === "nkjv" && window.NKJV && window.NKJV[v.ref]) ? window.NKJV[v.ref] : v.text; };
-  const vLabel = v => { const m = mine(v.ref); if (m) return " · " + m.ver; return v.src ? "" : (settings.bible === "nkjv" ? " · NKJV" : " · KJV"); };
+  const vText = v => { const m = mine(v.ref); if (m) return m.text; if (v.ver) return v.text; return (!v.src && settings.bible === "nkjv" && window.NKJV && window.NKJV[v.ref]) ? window.NKJV[v.ref] : v.text; };
+  const vLabel = v => { const m = mine(v.ref); if (m) return " · " + m.ver; if (v.ver) return " · " + v.ver; return v.src ? "" : (settings.bible === "nkjv" ? " · NKJV" : " · KJV"); };
   document.documentElement.style.setProperty("--fs", settings.fs);
 
   // ---------- dates ----------
@@ -53,10 +53,12 @@ window.APP_VERSION = "1.4.0";
       doc.prayers.forEach((p, i) => items.push({ id: doc.id + "p" + i, kind: "prayer", title: p.title, text: p.text, topics: p.topics, src, imp: doc.id }));
       if (doc.word) items.push(Object.assign({ id: doc.id + "w", kind: "word", src, imp: doc.id }, doc.word));
     }
+    // verses saved from the Bible reader
+    Object.entries(store.get("bverses", {})).forEach(([id, x]) => items.push({ id, kind: "verse", ref: x.ref, text: x.text, ver: x.ver, topics: [], bib: true }));
     ALL = items;
   }
   const byId = id => ALL.find(x => x.id === id);
-  const ofKind = (k, topic) => ALL.filter(x => x.kind === k && (!topic || (x.topics || []).includes(topic)));
+  const ofKind = (k, topic) => ALL.filter(x => x.kind === k && !x.bib && (!topic || (x.topics || []).includes(topic)));
 
   // ---------- daily selection ----------
   function rng(seedStr) {
@@ -128,6 +130,7 @@ window.APP_VERSION = "1.4.0";
     let s = saved();
     if (s.includes(id)) s = s.filter(x => x !== id); else s.unshift(id);
     store.set("saved", s);
+    if (id.startsWith("b:") && !s.includes(id) && btn) { const bv = store.get("bverses", {}); delete bv[id]; store.set("bverses", bv); }
     if (btn) { btn.classList.toggle("on", s.includes(id)); btn.innerHTML = icon("heart", s.includes(id)); }
     toast(s.includes(id) ? "Saved" : "Removed from saved");
   }
@@ -215,7 +218,7 @@ window.APP_VERSION = "1.4.0";
       ${v ? `<section class="block hero">
         <div class="block-head"><h2>Verse for today</h2>${wordingBtn(v)}${shareBtn(v.id)}${heart(v.id)}</div>
         <p class="verse">${esc(vText(v))}</p>
-        <p class="ref">${esc(v.ref)}${vLabel(v)}</p>
+        <p class="ref">${esc(v.ref)}${vLabel(v)}${ctxLink(v.ref)}</p>
       </section>` : ""}
 
       <section class="block">
@@ -427,7 +430,7 @@ window.APP_VERSION = "1.4.0";
 
   function renderSaved() {
     const items = saved().map(byId).filter(Boolean);
-    view.innerHTML = `<header class="page-head"><h1>Saved</h1><p class="lead">Verses, declarations and prayers you want to keep close.</p></header>
+    view.innerHTML = `<a class="back" href="#more">More</a><header class="page-head"><h1>Saved</h1><p class="lead">Verses, declarations and prayers you want to keep close.</p></header>
       ${items.length ? `<section class="plain-list">${items.map(itemRow).join("")}</section>`
         : `<div class="empty"><p>Nothing saved yet.</p><p class="hint">Tap the heart on anything to keep it here.</p></div>`}`;
     fixClamps();
@@ -442,11 +445,13 @@ window.APP_VERSION = "1.4.0";
     const docs = store.get("imports", []);
     view.innerHTML = `<header class="page-head"><h1>More</h1><p class="lead">Personalise the app, set a reminder and add your own documents.</p></header>
 
+      <nav class="list top-list"><a href="#saved"><span class="name">Saved</span><span class="meta">${saved().filter(byId).length}</span>${icon("chev")}</a></nav>
+
       <section class="block">
         <h2>Personalise</h2>
         <div class="form">
           <label>Your name<input type="text" id="nameIn" maxlength="30" value="${esc(settings.name)}" placeholder="Your name"></label>
-          <label>Bible version<select id="bibleIn"><option value="nkjv" ${settings.bible === "nkjv" ? "selected" : ""}>New King James (NKJV)</option><option value="kjv" ${settings.bible === "kjv" ? "selected" : ""}>King James (KJV)</option></select></label>
+          <label>Daily verse version<select id="bibleIn"><option value="nkjv" ${settings.bible === "nkjv" ? "selected" : ""}>New King James (NKJV)</option><option value="kjv" ${settings.bible === "kjv" ? "selected" : ""}>King James (KJV)</option></select></label>
           ${(() => { const n = Object.keys(myVerses()).length; return `<label>Your own wording<select id="mineIn">
             <option value="off" ${!settings.useMine ? "selected" : ""}>Don't use</option>
             ${["TPT", "AMP"].map(x => `<option value="${x}" ${settings.useMine && settings.prefer === x ? "selected" : ""}>Use it, ${x} first</option>`).join("")}
@@ -497,7 +502,7 @@ window.APP_VERSION = "1.4.0";
         <div class="btn-row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
       </section>
 
-      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV text is public domain. Wording you paste in stays on your phone. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
+      <p class="fine">Scripture taken from the New King James Version®. Copyright © 1982 by Thomas Nelson. Used by permission. All rights reserved. KJV and Berean Standard Bible (BSB) text are public domain. Wording you paste in stays on your phone. Devotionals: In One Accord, Ps L Sifuba.<br>v<span id="ver"></span></p>
     `;
     $("#ver").textContent = window.APP_VERSION || "1";
     $("#nameIn").onchange = e => { settings.name = e.target.value.trim(); saveSettings(); toast(settings.name ? "Hello, " + settings.name : "Saved"); };
@@ -606,6 +611,170 @@ window.APP_VERSION = "1.4.0";
     } catch { toast("That isn't a Daily Word backup file."); }
   }
 
+  // ---------- Bible reader ----------
+  // Full text is loaded from bible/<ver>.json: an array of 66 books → chapters → verses (index = verse − 1).
+  const BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Solomon","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
+  const BVERS = { bsb: { short: "BSB", name: "Berean Standard Bible", note: "Modern, clear English" }, kjv: { short: "KJV", name: "King James Version", note: "Traditional wording" } };
+  const ALIAS = { psalm: 18, ps: 18, pss: 18, song: 21, songs: 21, sos: 21, canticles: 21, mt: 39, mk: 40, lk: 41, jn: 42, jhn: 42, jas: 58, jm: 58, phm: 56, philem: 56, jude: 64, judg: 6, rev: 65, revelations: 65, eccl: 20, qoh: 20, ezek: 25, eze: 25 };
+  const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  function findBook(s) {
+    const n = norm(s.replace(/^(i{1,3})\s+/i, m => ({ i: "1", ii: "2", iii: "3" }[m.trim().toLowerCase()]) + " "));
+    if (!n) return -1;
+    if (n in ALIAS) return ALIAS[n];
+    const exact = BOOKS.findIndex(b => norm(b) === n); if (exact >= 0) return exact;
+    return BOOKS.findIndex(b => norm(b).startsWith(n));
+  }
+  function parseRef(q) {
+    const m = String(q).trim().match(/^((?:[1-3]|i{1,3})?\s*[a-z][a-z .]*?)\.?\s*(\d+)(?:\s*[:.]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/i);
+    if (!m) return null;
+    const b = findBook(m[1]); if (b < 0) return null;
+    return { b, c: +m[2], v: m[3] ? +m[3] : 0, v2: m[4] ? +m[4] : 0 };
+  }
+  const bver = () => (BVERS[settings.bver] ? settings.bver : "bsb");
+  const BIB = {};
+  const loading = {};
+  function loadBible(ver) {
+    if (BIB[ver]) return Promise.resolve(BIB[ver]);
+    if (!loading[ver]) loading[ver] = fetch("bible/" + ver + ".json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(d => (BIB[ver] = d)).finally(() => { delete loading[ver]; });
+    return loading[ver];
+  }
+  const bpos = () => Object.assign({ b: 42, c: 1 }, store.get("bpos", {}));
+  const bibleId = (ver, b, c, v) => `b:${ver}:${b}.${c}.${v}`;
+  const bRef = (b, c, v) => `${b === 18 ? "Psalm" : BOOKS[b]} ${c}${v ? ":" + v : ""}`;
+  const bHash = (b, c, v) => `bible/${b + 1}.${c}${v ? "." + v : ""}`;
+  const ctxLink = ref => { const r = parseRef(ref); return r ? `<a class="ctx" href="#${bHash(r.b, r.c, r.v)}">Read the chapter</a>` : ""; };
+
+  function bibleShell(inner, title) {
+    return `<header class="bible-bar">
+        <button class="bk" id="bkBtn" aria-label="Choose book and chapter">${title}<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button class="ver-btn" id="verBtn" aria-label="Change translation">${BVERS[bver()].short}</button>
+        <a class="icon-btn" href="#bible/search" aria-label="Search the Bible">${svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>')}</a>
+      </header>${inner}`;
+  }
+  function bindBibleBar() {
+    $("#bkBtn").onclick = () => bookPicker();
+    $("#verBtn").onclick = () => {
+      openSheet(`<h3>Translation</h3><p class="note">Both are complete Bibles that work without data once opened.</p>
+        <div class="choice-list">${Object.entries(BVERS).map(([k, x]) => `<button class="${k === bver() ? "on" : ""}" data-bver="${k}"><span><b>${x.name} (${x.short})</b><br><small class="note">${x.note}</small></span>${k === bver() ? icon("check") : ""}</button>`).join("")}</div>`);
+      document.querySelectorAll("[data-bver]").forEach(b => b.onclick = () => { settings.bver = b.dataset.bver; saveSettings(); closeSheet(); route(); });
+    };
+  }
+
+  function renderBible(arg) {
+    if (arg === "search") return renderBibleSearch();
+    const ver = bver();
+    if (!BIB[ver]) {
+      view.innerHTML = bibleShell(`<div class="empty"><p>Opening the Bible…</p></div>`, "Bible");
+      bindBibleBar();
+      const want = location.hash;
+      loadBible(ver).then(() => { if (location.hash === want) renderBible(arg); })
+        .catch(() => { if (location.hash !== want) return; view.innerHTML = bibleShell(`<div class="empty"><p>Couldn't open the ${BVERS[ver].short}.</p><p class="hint">Connect to data or Wi‑Fi once so it can be saved to your phone. After that it works offline.</p></div>`, "Bible"); bindBibleBar(); });
+      return;
+    }
+    const data = BIB[ver];
+    let { b, c } = bpos(), hv = 0, hv2 = 0;
+    if (arg) { const [x, y, z, w] = arg.split(".").map(Number); if (x >= 1 && x <= 66) { b = x - 1; c = y || 1; hv = z || 0; hv2 = w || 0; } }
+    c = Math.min(Math.max(1, c), data[b].length);
+    store.set("bpos", { b, c });
+    const verses = data[b][c - 1];
+    const savedSet = new Set(saved());
+    const prev = c > 1 ? [b, c - 1] : b > 0 ? [b - 1, data[b - 1].length] : null;
+    const next = c < data[b].length ? [b, c + 1] : b < 65 ? [b + 1, 1] : null;
+    view.innerHTML = bibleShell(`
+      <article class="chapter">
+        <p class="ch-book">${esc(BOOKS[b])}</p>
+        <h1 class="ch-num">${c}</h1>
+        <ol class="scripture">${verses.map((t, i) => t ? `<li id="v${i + 1}" data-v="${i + 1}" class="${savedSet.has(bibleId(ver, b, c, i + 1)) ? "marked" : ""}${hv && i + 1 >= hv && i + 1 <= (hv2 || hv) ? " flash" : ""}"><sup>${i + 1}</sup>${esc(t)}</li>` : "").join("")}</ol>
+      </article>
+      <nav class="ch-nav">
+        ${prev ? `<a href="#${bHash(prev[0], prev[1])}" class="prev"><small>Previous</small>${esc(bRef(prev[0], prev[1]))}</a>` : "<span></span>"}
+        ${next ? `<a href="#${bHash(next[0], next[1])}" class="next"><small>Next</small>${esc(bRef(next[0], next[1]))}</a>` : "<span></span>"}
+      </nav>
+      <p class="fine">${ver === "bsb" ? "Berean Standard Bible (BSB), dedicated to the public domain." : "King James Version (KJV), public domain."} Tap a verse to save or share it.</p>`,
+      esc(bRef(b, c)));
+    bindBibleBar();
+    view.querySelector(".scripture").onclick = e => { const li = e.target.closest("li[data-v]"); if (li) verseActions(b, c, +li.dataset.v, li); };
+    if (hv) requestAnimationFrame(() => { const el = $("#v" + hv); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 90); });
+  }
+
+  function verseActions(b, c, v, li) {
+    const ver = bver(), text = BIB[ver][b][c - 1][v - 1], ref = bRef(b, c, v), id = bibleId(ver, b, c, v);
+    const on = isSaved(id);
+    document.querySelectorAll(".scripture li.sel").forEach(x => x.classList.remove("sel"));
+    li.classList.add("sel");
+    openSheet(`<p class="sheet-ref">${esc(ref)} · ${BVERS[ver].short}</p>
+      <p class="sheet-verse">${esc(text)}</p>
+      <div class="actions">
+        <button id="vaSave" class="${on ? "on" : ""}">${icon("heart", on)}<span>${on ? "Saved" : "Save"}</span></button>
+        <button id="vaShare">${icon("share")}<span>Share</span></button>
+        <button id="vaCopy">${svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}<span>Copy</span></button>
+        <button id="vaMine">${icon("edit")}<span>My wording</span></button>
+      </div>`);
+    const plain = `"${text}" — ${ref} ${BVERS[ver].short}`;
+    const done = () => li.classList.remove("sel");
+    $("#sheet .sheet-bg").addEventListener("click", done, { once: true });
+    $("#vaSave").onclick = () => {
+      const bv = store.get("bverses", {});
+      if (!isSaved(id)) { bv[id] = { ref, text, ver: BVERS[ver].short }; store.set("bverses", bv); buildLibrary(); }
+      toggleSave(id);
+      if (!isSaved(id)) { delete bv[id]; store.set("bverses", bv); buildLibrary(); }
+      li.classList.toggle("marked", isSaved(id)); done(); closeSheet();
+    };
+    $("#vaShare").onclick = async () => { done(); closeSheet(); try { if (navigator.share) await navigator.share({ text: plain }); else { await navigator.clipboard.writeText(plain); toast("Copied"); } } catch (e) {} };
+    $("#vaCopy").onclick = async () => { done(); closeSheet(); try { await navigator.clipboard.writeText(plain); toast("Copied"); } catch (e) { toast("Couldn't copy on this device."); } };
+    $("#vaMine").onclick = () => { done(); editWording(ref); };
+  }
+
+  function bookPicker(showBook) {
+    const data = BIB[bver()];
+    if (showBook != null && data) {
+      const n = data[showBook].length, cur = bpos();
+      openSheet(`<button class="text-btn quiet sheet-back" id="pkBack">All books</button><h3>${esc(BOOKS[showBook])}</h3>
+        <div class="ch-grid">${Array.from({ length: n }, (_, i) => `<a href="#${bHash(showBook, i + 1)}" class="${cur.b === showBook && cur.c === i + 1 ? "on" : ""}">${i + 1}</a>`).join("")}</div>`);
+      $("#pkBack").onclick = () => bookPicker();
+      return;
+    }
+    const cur = bpos().b;
+    const col = (from, to) => BOOKS.slice(from, to).map((x, i) => `<button class="${from + i === cur ? "on" : ""}" data-book="${from + i}">${esc(x)}</button>`).join("");
+    openSheet(`<h3>Books</h3>
+      <h4>Old Testament</h4><div class="book-grid">${col(0, 39)}</div>
+      <h4>New Testament</h4><div class="book-grid">${col(39, 66)}</div>`);
+    document.querySelectorAll("[data-book]").forEach(x => x.onclick = () => bookPicker(+x.dataset.book));
+  }
+
+  let lastQ = "";
+  function renderBibleSearch() {
+    const ver = bver();
+    view.innerHTML = `<a class="back" href="#bible">Bible</a>
+      <header class="page-head"><h1>Search</h1></header>
+      <input type="search" id="bq" class="search" placeholder="A word, phrase or reference, e.g. Psalm 91" value="${esc(lastQ)}" autocomplete="off" enterkeyhint="search">
+      <div id="bres"></div>`;
+    const input = $("#bq"), out = $("#bres");
+    let t;
+    const run = () => {
+      const q = input.value.trim(); lastQ = q;
+      const data = BIB[ver];
+      if (!data) { out.innerHTML = `<p class="hint">Opening the Bible…</p>`; loadBible(ver).then(run).catch(() => (out.innerHTML = `<p class="hint">Connect to data once so the Bible can be saved to your phone.</p>`)); return; }
+      if (!q) { out.innerHTML = ""; return; }
+      let html = "";
+      const r = parseRef(q);
+      if (r && data[r.b] && r.c <= data[r.b].length) html += `<a class="go-ref" href="#${bHash(r.b, r.c, r.v, r.v2)}${r.v2 ? "." + r.v2 : ""}">Go to ${esc(bRef(r.b, r.c, r.v))}${r.v2 ? "–" + r.v2 : ""}${icon("chev")}</a>`;
+      if (q.length >= 3 && !(r && /\d/.test(q))) {
+        const ql = q.toLowerCase(), hits = []; let total = 0;
+        for (let b = 0; b < 66; b++) for (let c = 0; c < data[b].length; c++) { const ch = data[b][c]; for (let v = 0; v < ch.length; v++) if (ch[v] && ch[v].toLowerCase().includes(ql)) { total++; if (hits.length < 150) hits.push([b, c + 1, v + 1, ch[v]]); } }
+        const re = new RegExp("(" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig");
+        html += `<p class="hint res-count">${total ? (total > hits.length ? `Showing ${hits.length} of ${total} verses` : plural(total, "verse")) : "No verses found."}</p>`;
+        html += `<div class="plain-list">${hits.map(([b, c, v, txt]) => `<a class="hit" href="#${bHash(b, c, v)}"><span class="ref-sm">${esc(bRef(b, c, v))}</span><p class="t">${esc(txt).replace(re, "<mark>$1</mark>")}</p></a>`).join("")}</div>`;
+      } else if (!html) html = `<p class="hint">Type at least 3 letters.</p>`;
+      out.innerHTML = html;
+    };
+    input.oninput = () => { clearTimeout(t); t = setTimeout(run, 250); };
+    input.onkeydown = e => { if (e.key === "Enter") { clearTimeout(t); run(); input.blur(); } };
+    run();
+    if (!lastQ) setTimeout(() => input.focus(), 50);
+  }
+
   // ---------- routing & events ----------
   function go(h) { location.hash = h; }
   function route() {
@@ -613,13 +782,14 @@ window.APP_VERSION = "1.4.0";
     if (!$("#sheet").hidden) closeSheet();
     const h = location.hash.slice(1) || "today";
     const [page, arg] = h.split("/");
-    document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (page === "topic" ? "topics" : page === "word" ? "saved" : page)));
+    document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (page === "topic" ? "topics" : page === "word" || page === "saved" ? "more" : page)));
     if (page === "topics") renderTopics();
     else if (page === "topic") renderTopic(arg);
     else if (page === "saved") renderSaved();
     else if (page === "testimonies") renderTestimonies();
     else if (page === "word") renderWord(arg);
     else if (page === "more") renderMore();
+    else if (page === "bible") renderBible(arg);
     else renderToday();
     window.scrollTo(0, 0);
   }
