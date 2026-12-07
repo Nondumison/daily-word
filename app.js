@@ -1,4 +1,4 @@
-window.APP_VERSION = "1.5.0";
+window.APP_VERSION = "1.6.0";
 (function () {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -303,10 +303,13 @@ window.APP_VERSION = "1.5.0";
     </section>`;
   }
 
+  const notesTabs = on => `<div class="seg">${[["testimonies", "Testimonies"], ["journal", "Journal"]].map(([k, l]) => `<a href="#${k}" class="${k === on ? "on" : ""}">${l}</a>`).join("")}</div>`;
+
   function renderTestimonies() {
     const ts = testimonies();
     const thanks = ts.reduce((a, t) => a + (t.thanks || 0), 0);
     view.innerHTML = `<header class="page-head"><h1>Testimonies</h1><p class="lead">Write down what God has done, and thank Him for it.</p></header>
+      ${notesTabs("testimonies")}
       <button class="btn block" data-new-t>Write a testimony</button>
       ${ts.length ? `<p class="hint center" style="margin-top:14px">${ts.length === 1 ? "1 testimony" : ts.length + " testimonies"}${thanks ? " · thanked God " + plural(thanks, "time") : ""}</p>` : ""}
       ${ts.length ? ts.map(t => `<section class="block entry">
@@ -358,6 +361,96 @@ window.APP_VERSION = "1.5.0";
     store.set("testimonies", all);
     toast("Thank You, Lord.");
     const y = window.scrollY; route(); window.scrollTo(0, y);
+  }
+
+
+  // ---------- journal ----------
+  const PROMPTS = [
+    "What is God saying to you through today's verse?",
+    "What are you thankful for today?",
+    "Where did you see God at work this week?",
+    "What are you trusting God for right now?",
+    "What worry can you hand over to God today?",
+    "What did you learn about God's character today?",
+    "Who can you pray for, and what will you ask?",
+    "What step of obedience is God asking of you?",
+    "Write a prayer about what is on your heart.",
+    "Which promise of God are you holding on to?",
+    "What would you like to remember about today?",
+    "How has God been faithful to you this year?",
+    "What is one area where you need wisdom?",
+    "What do you want God to do in your work or studies?"
+  ];
+  const journal = () => store.get("journal", []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.created || 0) - (a.created || 0));
+  let jq = "";
+
+  function renderJournal() {
+    const all = journal();
+    const prompt = PROMPTS[dayNum() % PROMPTS.length];
+    const t = todaysPicks(), v = byId(t.v);
+    const q = jq.toLowerCase();
+    const list = q ? all.filter(e => [e.title, e.text, e.ref].join(" ").toLowerCase().includes(q)) : all;
+    let month = "";
+    const rows = list.map(e => {
+      const m = new Date(e.date + "T12:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+      const head = m !== month ? `<h4 class="month">${esc(m)}</h4>` : ""; month = m;
+      return `${head}<article class="jentry">
+        <div class="jhead"><span class="jdate">${esc(new Date(e.date + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</span><button class="icon-btn" data-edit-j="${esc(e.id)}" aria-label="Edit entry">${icon("edit")}</button></div>
+        ${e.title ? `<h3>${esc(e.title)}</h3>` : ""}
+        ${e.ref ? `<p class="jref">${(() => { const r = parseRef(e.ref); return r ? `<a href="#${bHash(r.b, r.c, r.v)}">${esc(e.ref)}</a>` : esc(e.ref); })()}</p>` : ""}
+        <div class="jtext clamp" id="j_${esc(e.id)}">${esc(e.text)}</div>
+        <button class="more-link" data-expand="j_${esc(e.id)}">Read more</button>
+      </article>`;
+    }).join("");
+    view.innerHTML = `<header class="page-head"><h1>Journal</h1><p class="lead">A private place to write what God is saying to you.</p></header>
+      ${notesTabs("journal")}
+      <section class="band prompt">
+        <div class="block-head"><h2>Today's prompt</h2></div>
+        <p class="prompt-q">${esc(prompt)}</p>
+        <div class="btn-row"><button class="btn small" id="jPrompt">Write about this</button>${v ? `<button class="btn ghost small" id="jVerse">Use today's verse</button>` : ""}</div>
+      </section>
+      <div class="block-head jlist-head"><h2>Your entries</h2><button class="text-btn" id="jNew">${svg('<path d="M12 5v14M5 12h14"/>')}<span>New entry</span></button></div>
+      ${all.length > 4 ? `<input type="search" id="jq" class="search" placeholder="Search your journal" value="${esc(jq)}" autocomplete="off">` : ""}
+      ${all.length ? (list.length ? rows : `<p class="hint center">No entries match “${esc(jq)}”.</p>`)
+        : `<div class="empty"><p>Your journal is empty.</p><p class="hint">Write a few lines after you pray. Entries stay on your phone.</p></div>`}`;
+    $("#jNew").onclick = () => editJournal(null);
+    $("#jPrompt").onclick = () => editJournal(null, { prompt });
+    const jv = $("#jVerse"); if (jv) jv.onclick = () => editJournal(null, { ref: v.ref, prompt: vText(v).replace(/^[“"]+|[”"]+$/g, "") + " — " + v.ref });
+    const s = $("#jq"); if (s) s.oninput = () => { jq = s.value; const pos = s.selectionStart; renderJournal(); const n = $("#jq"); n.focus(); n.setSelectionRange(pos, pos); };
+    view.querySelectorAll("[data-edit-j]").forEach(b => b.onclick = () => editJournal(b.dataset.editJ));
+    fixClamps();
+  }
+
+  function editJournal(id, pre) {
+    const e = id ? store.get("journal", []).find(x => x.id === id) : null;
+    const cur = e || { date: todayKey(), title: "", ref: (pre && pre.ref) || "", text: "" };
+    openSheet(`<h3>${e ? "Edit entry" : "New entry"}</h3>
+      ${pre && pre.prompt ? `<p class="prompt-in">${esc(pre.prompt)}</p>` : ""}
+      <div class="form">
+        <label>Date<input type="date" id="jDate" value="${esc(cur.date)}"></label>
+        <label><span>Title <span class="field-note">(optional)</span></span><input type="text" id="jTitle" maxlength="120" value="${esc(cur.title)}" placeholder="e.g. Peace before my exam"></label>
+        <label><span>Scripture <span class="field-note">(optional)</span></span><input type="text" id="jRef" maxlength="60" value="${esc(cur.ref)}" placeholder="e.g. 1 John 1:5"></label>
+        <label>Entry<textarea id="jText" class="tall" placeholder="Write freely…">${esc(cur.text)}</textarea></label>
+      </div>
+      <button class="btn block" id="jSave">Save</button>
+      ${e ? `<button class="btn ghost block" id="jDel" style="margin-top:8px">Delete</button>` : ""}
+      <button class="btn ghost block" data-close style="margin-top:8px">Cancel</button>`);
+    $("#jSave").onclick = () => {
+      const text = $("#jText").value.trim(), title = $("#jTitle").value.trim();
+      if (!text && !title) return toast("Write a few words first.");
+      const all = store.get("journal", []);
+      const rec = { id: e ? e.id : "j" + Date.now().toString(36), date: $("#jDate").value || todayKey(), title, ref: $("#jRef").value.trim(), text, prompt: e ? e.prompt : (pre && pre.prompt) || "", created: e ? e.created : Date.now() };
+      const i = all.findIndex(x => x.id === rec.id);
+      if (i >= 0) all[i] = rec; else all.push(rec);
+      if (!store.set("journal", all)) return;
+      closeSheet(); toast("Saved to your journal"); route();
+    };
+    const del = $("#jDel");
+    if (del) del.onclick = () => {
+      if (!confirm("Delete this journal entry?")) return;
+      store.set("journal", store.get("journal", []).filter(x => x.id !== e.id));
+      closeSheet(); route();
+    };
   }
 
   // ---------- your own wording for a verse ----------
@@ -428,13 +521,22 @@ window.APP_VERSION = "1.5.0";
     return `<div class="item"><div class="body">${inner}${it.src ? `<p class="src">${esc(it.src)}</p>` : ""}</div><div class="item-actions">${it.kind === "verse" ? wordingBtn(it) : ""}${heart(it.id)}</div></div>`;
   }
 
+  let savedTab = "saved";
   function renderSaved() {
     const items = saved().map(byId).filter(Boolean);
-    view.innerHTML = `<a class="back" href="#more">More</a><header class="page-head"><h1>Saved</h1><p class="lead">Verses, declarations and prayers you want to keep close.</p></header>
-      ${items.length ? `<section class="plain-list">${items.map(itemRow).join("")}</section>`
-        : `<div class="empty"><p>Nothing saved yet.</p><p class="hint">Tap the heart on anything to keep it here.</p></div>`}`;
+    const hl = Object.entries(highlights()).map(([k, x]) => ({ k: k.split(".").map(Number), ...x }))
+      .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2]);
+    if (!hl.length) savedTab = "saved";
+    const tabs = hl.length ? `<div class="seg">${[["saved", "Saved"], ["hl", "Highlights"]].map(([k, l]) => `<button class="${k === savedTab ? "on" : ""}" data-stab="${k}">${l}</button>`).join("")}</div>` : "";
+    const savedHtml = items.length ? `<section class="plain-list">${items.map(itemRow).join("")}</section>`
+      : `<div class="empty"><p>Nothing saved yet.</p><p class="hint">Tap the heart on anything to keep it here.</p></div>`;
+    const hlHtml = `<section class="plain-list">${hl.map(x => `<a class="hit hl-item hl-${x.c}" href="#${bHash(x.k[0], x.k[1], x.k[2])}"><span class="ref-sm">${esc(x.ref)}${x.ver ? " · " + esc(x.ver) : ""}</span><p class="t">${esc(x.text)}</p></a>`).join("")}</section>`;
+    view.innerHTML = `<a class="back" href="#more">More</a><header class="page-head"><h1>Saved</h1><p class="lead">${savedTab === "hl" ? "Verses you've highlighted in the Bible. Tap one to read it in context." : "Verses, declarations and prayers you want to keep close."}</p></header>
+      ${tabs}${savedTab === "hl" ? hlHtml : savedHtml}`;
+    view.querySelectorAll("[data-stab]").forEach(b => b.onclick = () => { savedTab = b.dataset.stab; renderSaved(); });
     fixClamps();
   }
+
 
   function renderWord(id) {
     const w = byId(id); if (!w) return go("saved");
@@ -445,7 +547,7 @@ window.APP_VERSION = "1.5.0";
     const docs = store.get("imports", []);
     view.innerHTML = `<header class="page-head"><h1>More</h1><p class="lead">Personalise the app, set a reminder and add your own documents.</p></header>
 
-      <nav class="list top-list"><a href="#saved"><span class="name">Saved</span><span class="meta">${saved().filter(byId).length}</span>${icon("chev")}</a></nav>
+      <nav class="list top-list"><a href="#saved"><span class="name">Saved &amp; highlights</span><span class="meta">${saved().filter(byId).length + Object.keys(highlights()).length}</span>${icon("chev")}</a></nav>
 
       <section class="block">
         <h2>Personalise</h2>
@@ -498,7 +600,7 @@ window.APP_VERSION = "1.5.0";
 
       <section class="block">
         <h2>Backup</h2>
-        <p class="hint">Keeps your documents, testimonies, saved items and streak safe if you change phones.</p>
+        <p class="hint">Keeps your documents, testimonies, journal, saved items, highlights and streak safe if you change phones.</p>
         <div class="btn-row"><button class="btn ghost small" id="expBtn">Save a backup</button><label class="btn ghost small file">Restore<input type="file" id="impBackup" accept=".json,application/json"></label></div>
       </section>
 
@@ -639,6 +741,10 @@ window.APP_VERSION = "1.5.0";
       .then(d => (BIB[ver] = d)).finally(() => { delete loading[ver]; });
     return loading[ver];
   }
+  // Highlights are kept per verse position (book.chapter.verse), so they show in every translation.
+  const HL = [["yellow", "Yellow"], ["green", "Green"], ["blue", "Blue"], ["pink", "Pink"], ["purple", "Purple"]];
+  const hlKey = (b, c, v) => `${b}.${c}.${v}`;
+  const highlights = () => store.get("hl", {});
   const bpos = () => Object.assign({ b: 42, c: 1 }, store.get("bpos", {}));
   const bibleId = (ver, b, c, v) => `b:${ver}:${b}.${c}.${v}`;
   const bRef = (b, c, v) => `${b === 18 ? "Psalm" : BOOKS[b]} ${c}${v ? ":" + v : ""}`;
@@ -679,13 +785,14 @@ window.APP_VERSION = "1.5.0";
     store.set("bpos", { b, c });
     const verses = data[b][c - 1];
     const savedSet = new Set(saved());
+    const hls = highlights();
     const prev = c > 1 ? [b, c - 1] : b > 0 ? [b - 1, data[b - 1].length] : null;
     const next = c < data[b].length ? [b, c + 1] : b < 65 ? [b + 1, 1] : null;
     view.innerHTML = bibleShell(`
       <article class="chapter">
         <p class="ch-book">${esc(BOOKS[b])}</p>
         <h1 class="ch-num">${c}</h1>
-        <ol class="scripture">${verses.map((t, i) => t ? `<li id="v${i + 1}" data-v="${i + 1}" class="${savedSet.has(bibleId(ver, b, c, i + 1)) ? "marked" : ""}${hv && i + 1 >= hv && i + 1 <= (hv2 || hv) ? " flash" : ""}"><sup>${i + 1}</sup>${esc(t)}</li>` : "").join("")}</ol>
+        <ol class="scripture">${verses.map((t, i) => t ? `<li id="v${i + 1}" data-v="${i + 1}" class="${savedSet.has(bibleId(ver, b, c, i + 1)) ? "marked" : ""}${hls[hlKey(b, c, i + 1)] ? " hl-" + hls[hlKey(b, c, i + 1)].c : ""}${hv && i + 1 >= hv && i + 1 <= (hv2 || hv) ? " flash" : ""}"><sup>${i + 1}</sup>${esc(t)}</li>` : "").join("")}</ol>
       </article>
       <nav class="ch-nav">
         ${prev ? `<a href="#${bHash(prev[0], prev[1])}" class="prev"><small>Previous</small>${esc(bRef(prev[0], prev[1]))}</a>` : "<span></span>"}
@@ -701,10 +808,15 @@ window.APP_VERSION = "1.5.0";
   function verseActions(b, c, v, li) {
     const ver = bver(), text = BIB[ver][b][c - 1][v - 1], ref = bRef(b, c, v), id = bibleId(ver, b, c, v);
     const on = isSaved(id);
+    const hk = hlKey(b, c, v), curHl = (highlights()[hk] || {}).c || "";
     document.querySelectorAll(".scripture li.sel").forEach(x => x.classList.remove("sel"));
     li.classList.add("sel");
     openSheet(`<p class="sheet-ref">${esc(ref)} · ${BVERS[ver].short}</p>
       <p class="sheet-verse">${esc(text)}</p>
+      <div class="hl-row" role="group" aria-label="Highlight">
+        ${HL.map(([k, name]) => `<button class="hl-dot hl-${k} ${curHl === k ? "on" : ""}" data-hl="${k}" aria-label="Highlight ${name}">${curHl === k ? icon("check") : ""}</button>`).join("")}
+        ${curHl ? `<button class="hl-clear" data-hl="" aria-label="Remove highlight">Remove</button>` : ""}
+      </div>
       <div class="actions">
         <button id="vaSave" class="${on ? "on" : ""}">${icon("heart", on)}<span>${on ? "Saved" : "Save"}</span></button>
         <button id="vaShare">${icon("share")}<span>Share</span></button>
@@ -721,18 +833,37 @@ window.APP_VERSION = "1.5.0";
       if (!isSaved(id)) { delete bv[id]; store.set("bverses", bv); buildLibrary(); }
       li.classList.toggle("marked", isSaved(id)); done(); closeSheet();
     };
+    document.querySelectorAll("[data-hl]").forEach(x => x.onclick = () => {
+      const h = highlights(), col = x.dataset.hl;
+      if (col) h[hk] = { c: col, ref, text, ver: BVERS[ver].short, t: Date.now() }; else delete h[hk];
+      store.set("hl", h);
+      HL.forEach(([k]) => li.classList.remove("hl-" + k));
+      if (col) li.classList.add("hl-" + col);
+      done(); closeSheet(); toast(col ? "Highlighted" : "Highlight removed");
+    });
     $("#vaShare").onclick = async () => { done(); closeSheet(); try { if (navigator.share) await navigator.share({ text: plain }); else { await navigator.clipboard.writeText(plain); toast("Copied"); } } catch (e) {} };
     $("#vaCopy").onclick = async () => { done(); closeSheet(); try { await navigator.clipboard.writeText(plain); toast("Copied"); } catch (e) { toast("Couldn't copy on this device."); } };
     $("#vaMine").onclick = () => { done(); editWording(ref); };
   }
 
-  function bookPicker(showBook) {
+  function bookPicker(showBook, showCh) {
     const data = BIB[bver()];
+    if (showBook != null && showCh && data) {
+      const n = data[showBook][showCh - 1].length;
+      openSheet(`<button class="text-btn quiet sheet-back" id="pkBack">${esc(BOOKS[showBook])}</button><h3>${esc(bRef(showBook, showCh))}</h3>
+        <a class="btn ghost block whole" href="#${bHash(showBook, showCh)}">Read the whole chapter</a>
+        <h4>Or go to a verse</h4>
+        <div class="ch-grid">${Array.from({ length: n }, (_, i) => `<a href="#${bHash(showBook, showCh, i + 1)}">${i + 1}</a>`).join("")}</div>`);
+      $("#pkBack").onclick = () => bookPicker(showBook);
+      return;
+    }
     if (showBook != null && data) {
       const n = data[showBook].length, cur = bpos();
       openSheet(`<button class="text-btn quiet sheet-back" id="pkBack">All books</button><h3>${esc(BOOKS[showBook])}</h3>
-        <div class="ch-grid">${Array.from({ length: n }, (_, i) => `<a href="#${bHash(showBook, i + 1)}" class="${cur.b === showBook && cur.c === i + 1 ? "on" : ""}">${i + 1}</a>`).join("")}</div>`);
+        <p class="note">Choose a chapter</p>
+        <div class="ch-grid">${Array.from({ length: n }, (_, i) => `<button data-ch="${i + 1}" class="${cur.b === showBook && cur.c === i + 1 ? "on" : ""}">${i + 1}</button>`).join("")}</div>`);
       $("#pkBack").onclick = () => bookPicker();
+      document.querySelectorAll("[data-ch]").forEach(x => x.onclick = () => bookPicker(showBook, +x.dataset.ch));
       return;
     }
     const cur = bpos().b;
@@ -782,7 +913,7 @@ window.APP_VERSION = "1.5.0";
     if (!$("#sheet").hidden) closeSheet();
     const h = location.hash.slice(1) || "today";
     const [page, arg] = h.split("/");
-    document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (page === "topic" ? "topics" : page === "word" || page === "saved" ? "more" : page)));
+    document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (page === "topic" ? "topics" : page === "word" || page === "saved" ? "more" : page === "journal" ? "testimonies" : page)));
     if (page === "topics") renderTopics();
     else if (page === "topic") renderTopic(arg);
     else if (page === "saved") renderSaved();
@@ -790,6 +921,7 @@ window.APP_VERSION = "1.5.0";
     else if (page === "word") renderWord(arg);
     else if (page === "more") renderMore();
     else if (page === "bible") renderBible(arg);
+    else if (page === "journal") renderJournal();
     else renderToday();
     window.scrollTo(0, 0);
   }

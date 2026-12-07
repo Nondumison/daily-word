@@ -1,5 +1,5 @@
 // Offline support: caches the whole app on first visit.
-const CACHE = "daily-word-v1.5.0";
+const CACHE = "daily-word-v1.6.0";
 // The Bible text lives in its own cache so app updates don't download it again.
 const BIBLE = "daily-word-bible-v1";
 const FILES = [
